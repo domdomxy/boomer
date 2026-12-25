@@ -1,5 +1,6 @@
 """XP earning, rank and leaderboard commands, and level role rewards."""
 import time
+from typing import Literal
 
 import discord
 from discord import app_commands
@@ -12,7 +13,7 @@ from ..catalog import meta
 from .cards import create_rank_card
 from .leaderboard import LeaderboardView
 from .progression import calculate_level, message_xp, normalize, progress_for
-from .storage import LevelStore
+from .storage import PERIODS, LevelStore
 
 XP_COOLDOWN = 60  # seconds
 
@@ -51,14 +52,14 @@ class Levels(commands.Cog):
         self.store.add_xp(guild_id, user_id, amount)
         new_level = calculate_level(self.store.total_xp(guild_id, user_id))
         if new_level > old_level:
-            await self.announce_level_up(message, old_level, new_level, amount)
+            await self.announce_level_up(message, new_level, amount)
 
-    async def announce_level_up(self, message, old_level, new_level, amount):
+    async def announce_level_up(self, message, new_level, amount):
         member = message.author
         description = (f"Congratulations {member.mention}! You reached **Level {new_level}**!\n"
                        f"You earned **{amount} XP**.")
 
-        unlocked = await self.award_roles(member, old_level, new_level)
+        unlocked = await self.award_roles(member, new_level)
         if unlocked:
             lines = "\n".join(f"Level {level}: {role.mention}" for level, role in unlocked)
             description += f"\n\n**Level rewards unlocked:**\n{lines}"
@@ -69,11 +70,11 @@ class Levels(commands.Cog):
         except discord.HTTPException as error:
             print(f"Could not send level-up message: {error}")
 
-    async def award_roles(self, member, old_level, new_level):
-        """Give the rewards of every level just passed. Returns what was added."""
+    async def award_roles(self, member, new_level):
+        """Give every reward earned so far that the member lacks. Returns what was added."""
         added = []
         for level, role_id in self.store.rewards(member.guild.id):
-            if not old_level < level <= new_level:
+            if level > new_level:
                 continue
             role = member.guild.get_role(role_id)
             if role is None or role in member.roles:
@@ -99,17 +100,18 @@ class Levels(commands.Cog):
         total_xp = self.store.total_xp(ctx.guild.id, member.id)
         level = calculate_level(total_xp)
         current, needed = progress_for(total_xp, level)
-        position = self.store.position(ctx.guild.id, member.id, total_xp) if total_xp else None
+        standings = [self.store.standing(ctx.guild.id, member.id, period) for period in PERIODS]
 
         image = await create_rank_card(
-            ctx.guild, member, total_xp, level, current, needed, position)
+            ctx.guild, member, level, current, needed, standings)
         await ctx.send(file=discord.File(image, filename="rank.png"))
 
     @commands.hybrid_command(name="leaderboard", aliases=["lb", "top"], **meta("leaderboard"))
     @commands.guild_only()
-    async def leaderboard(self, ctx):
+    @app_commands.describe(period="Which ranking to open (defaults to overall)")
+    async def leaderboard(self, ctx, period: Literal["weekly", "monthly", "overall"] = "overall"):
         await ctx.defer(ephemeral=True)
-        view = LeaderboardView(self.store, ctx.guild, ctx.author.id)
+        view = LeaderboardView(self.store, ctx.guild, ctx.author.id, period)
         view.message = await ctx.send(file=await view.make_page_file(), view=view)
 
     # ---- XP system settings

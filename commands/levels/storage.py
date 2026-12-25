@@ -1,6 +1,7 @@
 """SQLite storage for XP, level rewards and per-server settings."""
 import sqlite3
 from contextlib import contextmanager
+from datetime import date, timedelta
 
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS guild_settings (
@@ -13,6 +14,13 @@ SCHEMA = """
         total_xp INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (guild_id, user_id)
     );
+    CREATE TABLE IF NOT EXISTS daily_xp (
+        guild_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        xp INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, day, user_id)
+    );
     CREATE TABLE IF NOT EXISTS level_rewards (
         guild_id INTEGER NOT NULL,
         level INTEGER NOT NULL,
@@ -20,6 +28,25 @@ SCHEMA = """
         PRIMARY KEY (guild_id, level, role_id)
     );
 """
+
+
+PERIODS = ("weekly", "monthly", "overall")
+
+
+def period_start(period, today=None):
+    """First day of the current week (Monday) or month, on the host's clock."""
+    today = today or date.today()
+    if period == "weekly":
+        return today - timedelta(days=today.weekday())
+    return today.replace(day=1)
+
+
+def _scores(guild_id, period):
+    """A (user_id, xp) subquery for one period, and its parameters."""
+    if period == "overall":
+        return "(SELECT user_id, total_xp AS xp FROM member_xp WHERE guild_id = ?)", (guild_id,)
+    return ("(SELECT user_id, SUM(xp) AS xp FROM daily_xp WHERE guild_id = ? AND day >= ? "
+            "GROUP BY user_id)", (guild_id, period_start(period).isoformat()))
 
 
 class LevelStore:
@@ -68,29 +95,41 @@ class LevelStore:
         return rows[0][0] if rows else 0
 
     def add_xp(self, guild_id, user_id, amount):
-        self._write(
-            "INSERT INTO member_xp (guild_id, user_id, total_xp) VALUES (?, ?, ?) "
-            "ON CONFLICT(guild_id, user_id) DO UPDATE SET total_xp = total_xp + excluded.total_xp",
-            guild_id, user_id, amount,
-        )
+        with self._connect() as db:  # one transaction for both tables
+            db.execute(
+                "INSERT INTO member_xp (guild_id, user_id, total_xp) VALUES (?, ?, ?) "
+                "ON CONFLICT(guild_id, user_id) DO UPDATE SET total_xp = total_xp + excluded.total_xp",
+                (guild_id, user_id, amount))
+            db.execute(
+                "INSERT INTO daily_xp (guild_id, user_id, day, xp) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(guild_id, day, user_id) DO UPDATE SET xp = xp + excluded.xp",
+                (guild_id, user_id, date.today().isoformat(), amount))
 
-    def leaderboard(self, guild_id, page, page_size):
+    def leaderboard(self, guild_id, page, page_size, period="overall"):
+        """(user_id, XP in the period, total XP), best first."""
+        scores, parameters = _scores(guild_id, period)
         return self._fetch_all(
-            "SELECT user_id, total_xp FROM member_xp WHERE guild_id = ? "
-            "ORDER BY total_xp DESC, user_id ASC LIMIT ? OFFSET ?",
-            guild_id, page_size, page * page_size,
+            f"SELECT s.user_id, s.xp, m.total_xp FROM {scores} AS s "
+            "JOIN member_xp AS m ON m.guild_id = ? AND m.user_id = s.user_id "
+            "ORDER BY s.xp DESC, s.user_id ASC LIMIT ? OFFSET ?",
+            *parameters, guild_id, page_size, page * page_size,
         )
 
-    def ranked_count(self, guild_id):
-        return self._fetch_all("SELECT COUNT(*) FROM member_xp WHERE guild_id = ?", guild_id)[0][0]
+    def ranked_count(self, guild_id, period="overall"):
+        scores, parameters = _scores(guild_id, period)
+        return self._fetch_all(f"SELECT COUNT(*) FROM {scores}", *parameters)[0][0]
 
-    def position(self, guild_id, user_id, total_xp):
+    def standing(self, guild_id, user_id, period="overall"):
+        """(rank, XP) of a member in the period; rank is None with no XP."""
+        scores, parameters = _scores(guild_id, period)
+        rows = self._fetch_all(f"SELECT xp FROM {scores} WHERE user_id = ?", *parameters, user_id)
+        if not rows or not rows[0][0]:
+            return None, 0
+        xp = rows[0][0]
         ahead = self._fetch_all(
-            "SELECT COUNT(*) FROM member_xp WHERE guild_id = ? "
-            "AND (total_xp > ? OR (total_xp = ? AND user_id < ?))",
-            guild_id, total_xp, total_xp, user_id,
-        )[0][0]
-        return ahead + 1
+            f"SELECT COUNT(*) FROM {scores} WHERE xp > ? OR (xp = ? AND user_id < ?)",
+            *parameters, xp, xp, user_id)[0][0]
+        return ahead + 1, xp
 
     # ---- Role rewards
 

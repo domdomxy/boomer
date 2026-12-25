@@ -8,6 +8,7 @@ CATEGORIES = {
     "moderation": "🛡️",
     "utility": "🧰",
     "levels": "🏆",
+    "music": "🎵",
     "general": "💬",
 }
 
@@ -61,8 +62,9 @@ COMMANDS = {
     # Levels
     "rank": _entry("levels", "Show the level, XP and server rank of you or another member.",
                    "[@member]", examples=["{prefix}rank", "{prefix}rank @member"]),
-    "leaderboard": _entry("levels", "Show the members with the most XP, 10 per page.",
-                          examples=["{prefix}leaderboard", "{prefix}lb"]),
+    "leaderboard": _entry("levels", "Show the weekly, monthly or overall XP ranking, 10 per page.",
+                          "[weekly|monthly|overall]",
+                          examples=["{prefix}leaderboard", "{prefix}lb weekly"]),
     "levels": _entry("levels", "Manage the XP system: turn it on, off or check it.",
                      "[enable|disable|status]", "Everyone to view; Administrator to change",
                      ["{prefix}levels status"]),
@@ -83,6 +85,19 @@ COMMANDS = {
                                  ["{prefix}levelreward remove 10 @Veteran"]),
     "levelreward list": _entry("levels", "List every level that has a role reward.",
                                examples=["{prefix}levelreward list"]),
+    # Music
+    "play": _entry("music", "Play a song in your voice channel, or add it to the queue.",
+                   "<song or link>", examples=["{prefix}play lofi beats"]),
+    "pause": _entry("music", "Pause the current song.",
+                   examples=["{prefix}pause"]),
+    "resume": _entry("music", "Continue a paused song.",
+                   examples=["{prefix}resume"]),
+    "skip": _entry("music", "Skip to the next song in the queue.",
+                   examples=["{prefix}skip"]),
+    "stop": _entry("music", "Clear the queue and leave the voice channel.",
+                   examples=["{prefix}stop", "{prefix}leave"]),
+    "queue": _entry("music", "Show the song playing now and what comes next.",
+                   examples=["{prefix}queue", "{prefix}np"]),
     # General
     "help": _entry("general", "Browse commands by category or look up a single command.",
                    "[category|command]",

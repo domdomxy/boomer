@@ -13,6 +13,7 @@ EXTENSIONS = (
     "commands.levels.levels",
     "commands.moderation.channels",
     "commands.moderation.members",
+    "commands.music.music",
     "commands.utility.prefix",
     "commands.utility.servers",
     "commands.utility.translate",

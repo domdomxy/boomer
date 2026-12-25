@@ -1,4 +1,5 @@
-discord.py>=2.4.0
+discord.py[voice]>=2.7.0
 aiohttp
 python-dotenv
 Pillow>=10.0.0
+yt-dlp[default]

@@ -13,16 +13,34 @@
 
 Do not share your `.env` file or publish your Discord token.
 
+## Music
+
+Music needs two programs on the computer running the bot. On Windows:
+
+1. `winget install Gyan.FFmpeg` (plays the audio)
+2. `winget install DenoLand.Deno` (needed for YouTube)
+
+Then open a new terminal and run `pip install -U -r requirements.txt`. Boomer needs the **Connect** and **Speak** permissions.
+
+- `!play <song or link>` - play or queue a song (YouTube search, YouTube or SoundCloud link). Alias `!p`.
+- `!pause`, `!resume`, `!skip` - control playback.
+- `!queue` - show what's playing and what's next. Aliases `!q`, `!np`.
+- `!stop` - clear the queue and leave. Alias `!leave`.
+
+Only members in the bot's voice channel can control it. It leaves after 3 minutes with an empty queue or 1 minute alone. Playlists are not supported.
+
+If YouTube stops working, update with `pip install -U "yt-dlp[default]"` and restart the bot.
+
 ## XP and ranking system
 
 The XP system is enabled by default in each server. A member can earn XP once every **60 seconds** per server:
 
-- **10 to 15 XP** at random for a message that counts.
-- **Up to 10 bonus XP** for longer messages (1 for every 2 different words).
-- **3 bonus XP** for an attachment.
-- **25 XP** at most per message.
+- **12 to 18 XP** at random for a message that counts.
+- **Up to 10 bonus XP** for longer messages (1 for every different word).
+- **5 bonus XP** for an attachment.
+- **30 XP** at most per message.
 
-Nothing is earned for bot commands, repeating your last rewarded message, or messages with fewer than 5 letters or digits or fewer than 3 different characters (links, mentions and custom emojis are not counted). An attachment still earns XP on its own.
+Nothing is earned for bot commands, repeating your last rewarded message, or messages with fewer than 4 letters or digits or fewer than 3 different characters (links, mentions and custom emojis are not counted). An attachment still earns XP on its own.
 
 XP, rankings, system settings, and level rewards are saved in `levels.db` in the project root. The database is created automatically and survives bot restarts.
 
@@ -30,10 +48,10 @@ XP, rankings, system settings, and level rewards are saved in `levels.db` in the
 
 - `!rank` - show your level and XP progress.
 - `!rank @member` - show another member's rank.
-- `!leaderboard` - show the top 10 members.
+- `!leaderboard` - show the overall top 10. Use `!leaderboard weekly` or `!leaderboard monthly` for the current week or month.
 - `!lb` - leaderboard alias.
 
-The leaderboard has Previous and Next buttons. Each page shows 10 members. Only the person who opened the leaderboard can use its buttons.
+The leaderboard has Weekly, Monthly and Overall buttons, plus Previous and Next. Weeks start on Monday and months on the 1st, using the host computer's clock. Weekly and monthly XP is counted from the day this feature is first run. Each page shows 10 members. Only the person who opened the leaderboard can use its buttons.
 
 ### Administrator commands
 
@@ -52,7 +70,7 @@ You can configure multiple roles for the same level. Boomer needs the **Manage R
 
 ### XP progression
 
-The total XP required to reach each level increases as members progress. The `rank` command shows the member's current progress toward the next level.
+The total XP required to reach each level increases as members progress: `20 × level² + 60 × level` (level 1 at 80 XP, level 5 at 800, level 10 at 2,600). At each level-up, members also receive any earlier role reward they are missing. The `rank` command shows the member's current progress toward the next level.
 
 ## Other notes
 
