@@ -106,7 +106,7 @@ class ServersView(discord.ui.View):
             await guild.leave()
         except discord.HTTPException as error:
             print(f"Could not leave server {guild.id}: {error}")
-            await self.update(interaction, f"⚠️ I couldn't leave **{guild.name}**.")
+            await self.update(interaction, f"I couldn't leave **{guild.name}**.")
             return
 
         # The cached list can lag behind, so wait for Discord to confirm the removal.
@@ -118,7 +118,7 @@ class ServersView(discord.ui.View):
                 pass
         self.refresh()
         await interaction.edit_original_response(
-            embed=self.make_embed(f"✅ Left **{guild.name}**."), view=self)
+            embed=self.make_embed(f"Left **{guild.name}**."), view=self)
 
     async def cancel(self, interaction):
         self.selected = None

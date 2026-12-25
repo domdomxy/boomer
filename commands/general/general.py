@@ -34,7 +34,7 @@ class General(commands.Cog):
 
     @commands.hybrid_command(**meta("hello"))
     async def hello(self, ctx):
-        await reply(ctx, "Hello there!", f"Hey {ctx.author.mention}! 👋\nI'm Boomer, ready to help.", "success")
+        await reply(ctx, "Hello there!", f"Hey {ctx.author.mention}!\nI'm Boomer, ready to help.", "success")
 
     @commands.hybrid_command(**meta("ping"))
     async def ping(self, ctx):
@@ -68,7 +68,7 @@ class General(commands.Cog):
         )
         embed.set_thumbnail(url=user.display_avatar.url)
         embed.add_field(
-            name="🤖 Bot",
+            name="Bot",
             value=(
                 f"**Name:** {user.name}\n"
                 f"**ID:** `{user.id}`\n"
@@ -78,7 +78,7 @@ class General(commands.Cog):
             inline=False,
         )
         embed.add_field(
-            name="🏠 Server",
+            name="Server",
             value=(
                 f"**Name:** {guild.name if guild else 'Direct Message'}\n"
                 f"**Members:** {guild.member_count if guild else 'N/A'}\n"
@@ -87,7 +87,7 @@ class General(commands.Cog):
             inline=False,
         )
         embed.add_field(
-            name="⚙️ Technical",
+            name="Technical",
             value=(
                 f"**Library:** discord.py {discord.__version__}\n"
                 f"**Python:** {platform.python_version()}\n"
@@ -110,33 +110,33 @@ class General(commands.Cog):
         if guild.banner:
             embed.set_image(url=guild.banner.url)
 
-        embed.add_field(name="👑 Owner", value=f"<@{guild.owner_id}>", inline=True)
-        embed.add_field(name="📅 Created", value=f"<t:{created}:D> (<t:{created}:R>)", inline=True)
-        embed.add_field(name="🆔 Server ID", value=f"`{guild.id}`", inline=True)
+        embed.add_field(name="Owner", value=f"<@{guild.owner_id}>", inline=True)
+        embed.add_field(name="Created", value=f"<t:{created}:D> (<t:{created}:R>)", inline=True)
+        embed.add_field(name="Server ID", value=f"`{guild.id}`", inline=True)
         embed.add_field(
-            name="👥 Members",
+            name="Members",
             value=f"**Total:** {guild.member_count}\n**Humans:** {guild.member_count - bots}\n**Bots:** {bots}",
             inline=True,
         )
         embed.add_field(
-            name="💬 Channels",
+            name="Channels",
             value=(f"**Text:** {len(guild.text_channels)}\n**Voice:** {len(guild.voice_channels)}\n"
                    f"**Categories:** {len(guild.categories)}"),
             inline=True,
         )
         embed.add_field(
-            name="✨ Extras",
+            name="Extras",
             value=(f"**Roles:** {len(guild.roles) - 1}\n**Emojis:** {len(guild.emojis)}\n"
                    f"**Stickers:** {len(guild.stickers)}"),
             inline=True,
         )
         embed.add_field(
-            name="🚀 Boosts",
+            name="Boosts",
             value=f"Level {guild.premium_tier} ({guild.premium_subscription_count} boosts)",
             inline=True,
         )
         embed.add_field(
-            name="🔒 Verification",
+            name="Verification",
             value=str(guild.verification_level).replace("_", " ").title(),
             inline=True,
         )
@@ -150,25 +150,25 @@ class General(commands.Cog):
 
         embed = make_embed(ctx, user.display_name, user.mention, "brand")
         embed.set_thumbnail(url=user.display_avatar.url)
-        embed.add_field(name="🏷️ Username", value=str(user), inline=True)
-        embed.add_field(name="🆔 User ID", value=f"`{user.id}`", inline=True)
-        embed.add_field(name="🤖 Type", value="Bot" if user.bot else "Human", inline=True)
-        embed.add_field(name="📅 Account created", value=timestamp(user.created_at), inline=False)
+        embed.add_field(name="Username", value=str(user), inline=True)
+        embed.add_field(name="User ID", value=f"`{user.id}`", inline=True)
+        embed.add_field(name="Type", value="Bot" if user.bot else "Human", inline=True)
+        embed.add_field(name="Account created", value=timestamp(user.created_at), inline=False)
 
         if member:
             if member.joined_at:
-                embed.add_field(name="📥 Joined server", value=timestamp(member.joined_at), inline=False)
+                embed.add_field(name="Joined server", value=timestamp(member.joined_at), inline=False)
             if member.premium_since:
-                embed.add_field(name="🚀 Boosting since", value=timestamp(member.premium_since), inline=False)
+                embed.add_field(name="Boosting since", value=timestamp(member.premium_since), inline=False)
             if member.is_timed_out():
-                embed.add_field(name="🔇 Timed out until", value=timestamp(member.timed_out_until), inline=False)
-            embed.add_field(name=f"🎭 Roles ({len(member.roles) - 1})", value=role_list(member), inline=False)
+                embed.add_field(name="Timed out until", value=timestamp(member.timed_out_until), inline=False)
+            embed.add_field(name=f"Roles ({len(member.roles) - 1})", value=role_list(member), inline=False)
         elif ctx.guild:
-            embed.add_field(name="📥 Joined server", value="Not a member of this server", inline=False)
+            embed.add_field(name="Joined server", value="Not a member of this server", inline=False)
 
         badges = ", ".join(flag.name.replace("_", " ").title() for flag in user.public_flags.all())
         if badges:
-            embed.add_field(name="🏅 Badges", value=badges, inline=False)
+            embed.add_field(name="Badges", value=badges, inline=False)
 
         await ctx.send(embed=embed)
 

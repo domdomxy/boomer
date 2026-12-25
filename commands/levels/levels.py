@@ -13,7 +13,7 @@ from ..catalog import meta
 from .cards import create_rank_card
 from .leaderboard import LeaderboardView
 from .progression import calculate_level, message_xp, normalize, progress_for
-from .storage import PERIODS, LevelStore
+from .storage import LevelStore
 
 XP_COOLDOWN = 60  # seconds
 
@@ -64,7 +64,7 @@ class Levels(commands.Cog):
             lines = "\n".join(f"Level {level}: {role.mention}" for level, role in unlocked)
             description += f"\n\n**Level rewards unlocked:**\n{lines}"
 
-        embed = build_embed(self.bot, message.guild, "🎉 Level Up!", description, "success")
+        embed = build_embed(self.bot, message.guild, "Level Up!", description, "success")
         try:
             await message.channel.send(embed=embed)
         except discord.HTTPException as error:
@@ -100,10 +100,11 @@ class Levels(commands.Cog):
         total_xp = self.store.total_xp(ctx.guild.id, member.id)
         level = calculate_level(total_xp)
         current, needed = progress_for(total_xp, level)
-        standings = [self.store.standing(ctx.guild.id, member.id, period) for period in PERIODS]
+        position, _ = self.store.standing(ctx.guild.id, member.id)
+        weekly_position, weekly_xp = self.store.standing(ctx.guild.id, member.id, "weekly")
 
         image = await create_rank_card(
-            ctx.guild, member, level, current, needed, standings)
+            member, level, current, needed, (position, weekly_position, weekly_xp))
         await ctx.send(file=discord.File(image, filename="rank.png"))
 
     @commands.hybrid_command(name="leaderboard", aliases=["lb", "top"], **meta("leaderboard"))

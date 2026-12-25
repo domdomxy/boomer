@@ -15,11 +15,12 @@ WIDTH = 600
 DRAW_SCALE = 3
 OUTPUT_SCALE = 2
 
-BACKGROUND = (19, 21, 31)
-SURFACE = (32, 36, 52)
-TRACK = (56, 62, 86)
+BACKGROUND = (34, 35, 39)
+SURFACE = (45, 47, 53)
+WELL = (25, 26, 29)  # inset behind the numbers in the rank card's side panels
+TRACK = (58, 60, 67)
 WHITE = (246, 247, 252)
-MUTED = (170, 178, 204)
+MUTED = (150, 152, 160)
 GOLD = (255, 200, 72)
 SILVER = (200, 212, 236)
 BRONZE = (230, 146, 96)
@@ -65,13 +66,14 @@ def short_number(value):
 class Canvas:
     """A drawing surface that takes design-grid coordinates."""
 
-    def __init__(self, width, height):
+    def __init__(self, width, height, background=True):
         self.width = width
         self.height = height
         self.image = Image.new("RGBA", (width * DRAW_SCALE, height * DRAW_SCALE))
         self.draw = ImageDraw.Draw(self.image)
         # Transparent corners sit well on both Discord themes.
-        self.box((0, 0, width, height), BACKGROUND, 28)
+        if background:  # the rank card draws separate panels instead
+            self.box((0, 0, width, height), BACKGROUND, 20)
 
     @staticmethod
     def _scaled(values):
@@ -138,116 +140,91 @@ async def _avatar_data(member):
 
 # ---- Rank card
 
-def _draw_rank(guild_name, name, avatar, level, current_xp, needed_xp, standings):
-    card = Canvas(WIDTH, 380)
+def _draw_rank(name, avatar, level, current_xp, needed_xp, standings):
+    """A profile panel with the rankings, then Level and XP panels beside it."""
+    card = Canvas(WIDTH, 176, background=False)
     accent = tier_color(level)
-    progress = current_xp / needed_xp if needed_xp else 0
+    position, weekly_position, weekly_xp = standings
 
-    card.circle((96, 92), 68, accent)
-    card.circle((96, 92), 63, BACKGROUND)
-    card.avatar(avatar, name, (96, 92), 118)
-    card.text((188, 56), name, 40, bold=True, anchor="lm", max_width=384)
-    card.text((188, 100), f"Level {level}", 30, accent, True, "lm", max_width=384)
-    card.text((188, 136), guild_name, 22, MUTED, anchor="lm", max_width=384)
+    card.box((0, 0, 418, 176), BACKGROUND, 18)
+    card.avatar(avatar, name, (70, 82), 100)
+    card.text((144, 54), name, 32, accent, True, "ls", max_width=258)
 
-    columns = ((28, 196), (216, 384), (404, 572))
-    labels = ("This week", "This month", "Overall")
-    for (left, right), label, (position, xp) in zip(columns, labels, standings):
-        middle = (left + right) / 2
-        card.box((left, 176, right, 286), SURFACE, 18)
-        card.text((middle, 199), label, 22, MUTED, anchor="mm")
-        card.text((middle, 236), f"#{position}" if position else "-", 40,
-                  MEDALS.get(position, WHITE), True, "mm", max_width=156)
-        card.text((middle, 268), f"{short_number(xp)} XP", 21, MUTED, anchor="mm", max_width=156)
+    columns = (
+        (182, ("SERVER", "RANK"), f"#{short_number(position)}" if position else "-", MEDALS.get(position, WHITE)),
+        (272, ("WEEKLY", "RANK"), f"#{short_number(weekly_position)}" if weekly_position else "-",
+         MEDALS.get(weekly_position, WHITE)),
+        (362, ("WEEKLY", "XP"), f"{weekly_xp:,}" if weekly_xp < 100_000 else short_number(weekly_xp), WHITE),
+    )
+    for center, (first, second), value, color in columns:
+        card.text((center, 78), first, 15, MUTED, anchor="mm")
+        card.text((center, 96), second, 15, MUTED, anchor="mm")
+        card.text((center, 128), value, 27, color, anchor="mm", max_width=86)
 
-    card.bar((28, 300, 572, 326), progress, accent)
-    card.text((30, 354), f"{short_number(needed_xp - current_xp)} XP to level {level + 1}",
-              24, bold=True, anchor="lm")
-    card.text((570, 354), f"{short_number(current_xp)} / {short_number(needed_xp)}",
-              24, MUTED, anchor="rm")
+    card.bar((18, 154, 400, 162), current_xp / needed_xp if needed_xp else 0, accent)
+
+    for top, label in ((0, "LEVEL"), (92, "XP")):
+        card.box((426, top, 600, top + 84), BACKGROUND, 18)
+        card.text((513, top + 23), label, 16, MUTED, True, "mm")
+        card.box((440, top + 40, 586, top + 72), WELL, 8)
+    card.text((513, 56), level, 23, accent, True, "mm")
+
+    # Current XP stands out; the amount needed follows it, and both stay centred.
+    current, needed = short_number(current_xp), f" / {short_number(needed_xp)}"
+    current_width = _font(21 * DRAW_SCALE, True).getlength(current) / DRAW_SCALE
+    needed_width = _font(16 * DRAW_SCALE, True).getlength(needed) / DRAW_SCALE
+    left = 513 - (current_width + needed_width) / 2
+    card.text((left, 155), current, 21, bold=True, anchor="ls")
+    card.text((left + current_width, 155), needed, 16, MUTED, True, "ls")
     return card.to_png()
 
 
-async def create_rank_card(guild, member, level, current_xp, needed_xp, standings):
+async def create_rank_card(member, level, current_xp, needed_xp, standings):
+    """standings is (server rank, weekly rank, weekly XP); a rank is None with no XP."""
     avatar = await _avatar_data(member)
     # Drawing is CPU work, so keep it off the bot's event loop.
     return await asyncio.to_thread(
-        _draw_rank, guild.name, member.display_name, avatar,
-        level, current_xp, needed_xp, standings)
+        _draw_rank, member.display_name, avatar, level, current_xp, needed_xp, standings)
 
 
 # ---- Leaderboard card
 
-HEADER = 92
-PODIUM = 270
-ROW = 72
-# place -> (left edge, how far the column is pushed down, avatar diameter)
-COLUMNS = {2: (20, 32, 76), 1: (210, 0, 96), 3: (400, 32, 76)}
-
-
-def _draw_podium(card, place, name, avatar, xp, total_xp):
-    left, drop, diameter = COLUMNS[place]
-    center, top = left + 90, HEADER + drop
-    medal = MEDALS[place]
-    level = calculate_level(total_xp)
-    avatar_y = top + 14 + diameter / 2
-
-    card.box((left, top, left + 180, HEADER + PODIUM - 12), SURFACE, 20)
-    card.circle((center, avatar_y), diameter / 2 + 5, medal)
-    card.avatar(avatar, name, (center, avatar_y), diameter)
-    badge_y = avatar_y + diameter / 2
-    card.circle((center, badge_y), 18, medal)
-    card.text((center, badge_y), place, 24, BACKGROUND, True, "mm")
-
-    text_y = badge_y + 38
-    card.text((center, text_y), name, 25, bold=True, anchor="mm", max_width=164)
-    card.text((center, text_y + 34), f"{short_number(xp)} XP", 25, medal, True, "mm")
-    card.text((center, text_y + 66), f"Level {level}", 22, tier_color(level), anchor="mm")
+HEADER = 72
+ROW = 56
 
 
 def _draw_row(card, top, place, name, avatar, xp, total_xp):
     level = calculate_level(total_xp)
-    current, needed = progress_for(total_xp, level)
-    accent = tier_color(level)
-    middle = top + 32
+    middle = top + ROW / 2
     medal = MEDALS.get(place)
 
-    card.box((12, top, 588, top + 64), SURFACE, 16)
-    card.text((44, middle), place, 24, medal or MUTED, True, "mm", max_width=56)
-    card.avatar(avatar, name, (102, middle), 48)
-
-    card.text((140, top + 21), name, 27, bold=True, anchor="lm", max_width=300)
-    card.text((140, top + 47), f"Level {level}", 21, accent, anchor="lm")
-    card.bar((260, top + 43, 440, top + 51), current / needed, accent)
-
-    card.text((570, top + 21), short_number(xp), 28, medal or WHITE, True, "rm")
-    card.text((570, top + 47), "XP", 20, MUTED, anchor="rm")
+    if medal:  # the top three get a raised row instead of a separate podium
+        card.box((12, top + 2, 588, top + ROW - 2), SURFACE, 14)
+    card.text((44, middle), place, 24, medal or MUTED, True, "mm", max_width=52)
+    card.avatar(avatar, name, (98, middle), 40)
+    card.text((130, middle), name, 25, bold=True, anchor="lm", max_width=228)
+    card.text((442, middle), f"Level {level}", 20, tier_color(level), anchor="rm")
+    card.text((570, middle), short_number(xp), 26, medal or WHITE, True, "rm")
 
 
 TITLES = {"weekly": "This week", "monthly": "This month", "overall": "All time"}
 
 
-def _draw_leaderboard(guild_name, entries, page, page_count, first_place, period="overall"):
-    # The first page opens with a podium; every other place is a row.
-    podium = entries[:3] if first_place == 1 else []
-    rows = entries[len(podium):]
-    rows_top = HEADER + (PODIUM if podium else 0)
-    height = rows_top + len(rows) * ROW + 6 if entries else HEADER + 160
-
+def _draw_leaderboard(entries, page, page_count, first_place, period="overall"):
+    height = HEADER + (len(entries) * ROW + 12 if entries else 96)
     card = Canvas(WIDTH, height)
-    card.text((24, 18), TITLES[period], 40, bold=True)
-    card.text((26, 74), guild_name, 22, MUTED, anchor="lm", max_width=380)
-    card.text((576, 74), f"Page {page + 1} of {page_count}", 22, MUTED, anchor="rm")
+    card.text((28, 38), TITLES[period], 32, bold=True, anchor="lm")
+    if entries:  # names the number column once, so rows don't repeat "XP"
+        card.text((570, 40), "XP", 20, MUTED, True, "rm")
+    if page_count > 1:
+        card.text((442, 40), f"Page {page + 1} of {page_count}", 20, MUTED, anchor="rm")
 
     if not entries:
-        card.box((12, HEADER, 588, HEADER + 148), SURFACE, 20)
-        card.text((300, HEADER + 54), "No rankings yet", 30, bold=True, anchor="mm")
-        card.text((300, HEADER + 100), "Send a message to earn your first XP.", 23, MUTED, anchor="mm")
+        card.text((300, HEADER + 24), "No rankings yet", 28, bold=True, anchor="mm")
+        card.text((300, HEADER + 60), "Send a message to earn your first XP.", 22, MUTED, anchor="mm")
 
-    for place, entry in enumerate(podium, start=1):
-        _draw_podium(card, place, *entry)
-    for index, entry in enumerate(rows):
-        _draw_row(card, rows_top + index * ROW, first_place + len(podium) + index, *entry)
+    for index, entry in enumerate(entries):
+        _draw_row(card, HEADER + index * ROW, first_place + index, *entry)
     return card.to_png()
 
 
@@ -260,4 +237,4 @@ async def create_leaderboard_card(guild, rows, page, total_members, page_size=10
     ]
     page_count = max(1, -(-total_members // page_size))
     return await asyncio.to_thread(
-        _draw_leaderboard, guild.name, entries, page, page_count, page * page_size + 1, period)
+        _draw_leaderboard, entries, page, page_count, page * page_size + 1, period)

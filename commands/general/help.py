@@ -29,7 +29,7 @@ class Help(commands.Cog):
         )
         for category in categories:
             embed.add_field(
-                name=f"{CATEGORIES[category]} {category.title()}",
+                name=category.title(),
                 value=self.command_names(category),
                 inline=False,
             )

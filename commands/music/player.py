@@ -71,7 +71,7 @@ class Player:
         try:
             self.voice.play(make_source(stream), after=finished)
             await self.announce(
-                "🎵 Now playing",
+                "Now playing",
                 f"{track.link} `{track.length}`\nRequested by {track.requester}")
             await done.wait()
             if not self.skipped:

@@ -3,14 +3,8 @@
 The same description is shown by slash commands, prefix commands and help.
 """
 
-# Category name -> emoji, in the order the help menu shows them.
-CATEGORIES = {
-    "moderation": "🛡️",
-    "utility": "🧰",
-    "levels": "🏆",
-    "music": "🎵",
-    "general": "💬",
-}
+# Categories, in the order the help menu shows them.
+CATEGORIES = ("moderation", "utility", "levels", "music", "general")
 
 
 def _entry(category, description, usage="", permissions="Everyone", examples=(), aliases=()):
