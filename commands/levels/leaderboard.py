@@ -1,4 +1,4 @@
-"""The leaderboard with period tabs and Previous / Next buttons."""
+"""The leaderboard with a ranking menu and Previous / Next buttons."""
 import math
 
 import discord
@@ -6,6 +6,11 @@ import discord
 from .cards import create_leaderboard_card
 
 PAGE_SIZE = 10
+CHOICES = (  # (period, label), in menu order
+    ("overall", "Overall Ranking"),
+    ("monthly", "Monthly Ranking"),
+    ("weekly", "Weekly Ranking"),
+)
 
 
 class LeaderboardView(discord.ui.View):
@@ -22,10 +27,8 @@ class LeaderboardView(discord.ui.View):
     def update_buttons(self):
         count = self.store.ranked_count(self.guild.id, self.period)
         last_page = max(0, math.ceil(count / PAGE_SIZE) - 1)
-        for button, period in ((self.weekly_button, "weekly"), (self.monthly_button, "monthly"),
-                               (self.overall_button, "overall")):
-            active = period == self.period
-            button.style = discord.ButtonStyle.primary if active else discord.ButtonStyle.secondary
+        for option in self.period_menu.options:
+            option.default = option.value == self.period
         self.previous_button.disabled = self.page <= 0
         self.next_button.disabled = self.page >= last_page
 
@@ -39,36 +42,30 @@ class LeaderboardView(discord.ui.View):
     async def show_page(self, interaction, page):
         self.page = max(0, page)
         self.update_buttons()
-        await interaction.response.edit_message(attachments=[await self.make_page_file()], view=self)
+        # Drawing can take longer than Discord's 3 seconds, so acknowledge first.
+        await interaction.response.defer()
+        await interaction.edit_original_response(
+            attachments=[await self.make_page_file()], view=self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
-                "Only the person who opened this leaderboard can use these buttons.", ephemeral=True)
+                "Only the person who opened this leaderboard can use these controls.", ephemeral=True)
             return False
         return True
 
-    async def show_period(self, interaction, period):
-        self.period = period
+    @discord.ui.select(
+        row=0, options=[discord.SelectOption(label=label, value=period)
+                        for period, label in CHOICES])
+    async def period_menu(self, interaction, menu):
+        self.period = menu.values[0]
         await self.show_page(interaction, 0)
-
-    @discord.ui.button(label="Weekly", row=0)
-    async def weekly_button(self, interaction, button):
-        await self.show_period(interaction, "weekly")
-
-    @discord.ui.button(label="Monthly", row=0)
-    async def monthly_button(self, interaction, button):
-        await self.show_period(interaction, "monthly")
-
-    @discord.ui.button(label="Overall", row=0)
-    async def overall_button(self, interaction, button):
-        await self.show_period(interaction, "overall")
 
     @discord.ui.button(label="Previous", style=discord.ButtonStyle.secondary, row=1)
     async def previous_button(self, interaction, button):
         await self.show_page(interaction, self.page - 1)
 
-    @discord.ui.button(label="Next", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Next", style=discord.ButtonStyle.primary, row=1)
     async def next_button(self, interaction, button):
         await self.show_page(interaction, self.page + 1)
 

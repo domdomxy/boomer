@@ -24,7 +24,7 @@ Then open a new terminal and run `pip install -U -r requirements.txt`. Boomer ne
 
 - `!play <song or link>` - play or queue a song (YouTube search, YouTube or SoundCloud link). Alias `!p`.
 - `!pause`, `!resume`, `!skip` - control playback.
-- `!queue` - show what's playing and what's next. Aliases `!q`, `!np`.
+- `!queue` - show what's playing and what's next, with a menu to play a queued song now and Previous / Next pages. Aliases `!q`, `!np`.
 - `!stop` - clear the queue and leave. Alias `!leave`.
 
 Only members in the bot's voice channel can control it. It leaves after 3 minutes with an empty queue or 1 minute alone. Playlists are not supported.
@@ -51,7 +51,7 @@ XP, rankings, system settings, and level rewards are saved in `levels.db` in the
 - `!leaderboard` - show the overall top 10. Use `!leaderboard weekly` or `!leaderboard monthly` for the current week or month.
 - `!lb` - leaderboard alias.
 
-The leaderboard has Weekly, Monthly and Overall buttons, plus Previous and Next. Weeks start on Monday and months on the 1st, using the host computer's clock. Weekly and monthly XP is counted from the day this feature is first run. Each page shows 10 members. Only the person who opened the leaderboard can use its buttons.
+The leaderboard has a menu for Weekly, Monthly or Overall, plus Previous and Next buttons. Weeks start on Monday and months on the 1st, using the host computer's clock. Weekly and monthly XP is counted from the day this feature is first run. Each page shows 10 members. Only the person who opened the leaderboard can use its buttons.
 
 ### Administrator commands
 

@@ -8,6 +8,7 @@ DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
     "core.errors",
+    "commands.activity.server",
     "commands.general.general",
     "commands.general.help",
     "commands.levels.levels",

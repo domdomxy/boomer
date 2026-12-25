@@ -47,12 +47,28 @@ class Boomer(commands.Bot):
             print(f"Loaded: {extension}")
 
         try:
-            synced = await self.tree.sync()
+            synced = await self.sync_commands()
             print(f"Synced {len(synced)} slash command(s).")
         except discord.HTTPException as error:
             print(f"Slash command sync failed: {error}")
 
         self.rotate_activity.start()
+
+    async def sync_commands(self):
+        """Sync slash commands without deleting the Activity's "Launch" command.
+
+        Enabling Activities adds that command, and Discord rejects a sync that leaves it out.
+        """
+        existing = await self.http.get_global_commands(self.application_id)
+        entry_points = [
+            {key: value for key, value in command.items()
+             if key not in ("application_id", "version") and value is not None}
+            for command in existing if command.get("type") == 4
+        ]
+        if not entry_points:
+            return await self.tree.sync()
+        payload = [command.to_dict(self.tree) for command in self.tree.get_commands()]
+        return await self.http.bulk_upsert_global_commands(self.application_id, payload + entry_points)
 
     async def on_ready(self):
         print(f"Bot is online: {self.user} (ID: {self.user.id})")

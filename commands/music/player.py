@@ -1,25 +1,20 @@
 """One queue and playback loop per server."""
 import asyncio
-import shlex
+import subprocess
 from collections import deque
 
 import discord
 
 from core.ui import build_embed
 
-from .source import SongError, stream_info
+from .source import SongError, close_stream, open_stream
 
 IDLE_TIMEOUT = 180  # seconds with an empty queue before leaving
 MAX_QUEUE = 50
-RECONNECT = "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
 
 
-def make_source(info):
-    before = RECONNECT
-    agent = (info.get("http_headers") or {}).get("User-Agent")
-    if agent:
-        before += f" -user_agent {shlex.quote(agent)}"
-    return discord.FFmpegPCMAudio(info["url"], before_options=before, options="-vn")
+def make_source(stream):
+    return discord.FFmpegPCMAudio(stream.stdout, pipe=True, options="-vn")
 
 
 class Player:
@@ -63,7 +58,6 @@ class Player:
             await self.close()
 
     async def play(self, track):
-        info = await stream_info(track)
         loop = asyncio.get_running_loop()
         done = asyncio.Event()
 
@@ -72,17 +66,37 @@ class Player:
                 print(f"Audio error: {error}")
             loop.call_soon_threadsafe(done.set)
 
-        self.voice.play(make_source(info), after=finished)
-        await self.announce(
-            "🎵 Now playing", f"{track.link} `{track.length}`\nRequested by {track.requester}")
-        await done.wait()
+        self.skipped = False
+        stream = open_stream(track)
+        try:
+            self.voice.play(make_source(stream), after=finished)
+            await self.announce(
+                "🎵 Now playing",
+                f"{track.link} `{track.length}`\nRequested by {track.requester}")
+            await done.wait()
+            if not self.skipped:
+                try:
+                    code = await asyncio.to_thread(stream.wait, 5)
+                except subprocess.TimeoutExpired:
+                    code = None
+                if code:
+                    raise SongError(f"yt-dlp exited with code {code}")
+        finally:
+            close_stream(stream)
 
     def skip(self):
         """Stop the current song so the loop moves on."""
         if self.voice.is_playing() or self.voice.is_paused():
+            self.skipped = True
             self.voice.stop()
             return True
         return False
+
+    def play_now(self, track):
+        """Move a queued song to the front and end the current one."""
+        self.queue.remove(track)
+        self.queue.appendleft(track)
+        self.skip()
 
     async def close(self):
         if self.on_close is None:  # already closed

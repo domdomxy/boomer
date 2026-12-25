@@ -1,6 +1,11 @@
 """Finding songs with yt-dlp."""
 import asyncio
-from dataclasses import dataclass
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 import yt_dlp
@@ -28,6 +33,7 @@ class Track:
     url: str
     duration: int
     requester: str
+    info: dict = field(default=None, repr=False)  # saved lookup, reused to start faster
 
     @property
     def length(self):
@@ -67,17 +73,46 @@ def _extract(target):
         if not entries:
             raise SongError("No results found.")
         info = entries[0]
-    if not info.get("url"):
+    if not info.get("url"):  # a playlist or channel page
         raise SongError("That link isn't a single playable song.")
-    return info
+    return yt_dlp.YoutubeDL.sanitize_info(info)
 
 
 async def find_track(query, requester):
     info = await asyncio.to_thread(_extract, _target(query))
     return Track(info.get("title") or "Unknown title", info["webpage_url"],
-                 info.get("duration") or 0, requester)
+                 info.get("duration") or 0, requester, info)
 
 
-async def stream_info(track):
-    """A fresh audio address. These expire, so fetch it right before playing."""
-    return await asyncio.to_thread(_extract, track.url)
+def open_stream(track):
+    """Have yt-dlp download the song to a pipe.
+
+    YouTube rejects FFmpeg when it fetches the audio address itself (403), so
+    yt-dlp does the download. Handing it the lookup made by find_track avoids a
+    second one. If that address has expired, yt-dlp looks the song up again.
+    """
+    command = [sys.executable, "-m", "yt_dlp", "--format", OPTIONS["format"], "--no-playlist",
+               "--quiet", "--no-warnings", "--output", "-"]
+    path = None
+    if track.info:
+        with tempfile.NamedTemporaryFile("w", suffix=".info.json", delete=False) as file:
+            json.dump(track.info, file)
+            path = file.name
+        command += ["--load-info-json", path]
+    else:
+        command += ["--", track.url]
+    stream = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    stream.info_path = path
+    return stream
+
+
+def close_stream(stream):
+    """Stop the download and delete its temporary file."""
+    if stream.poll() is None:
+        stream.kill()
+        stream.wait()
+    if getattr(stream, "info_path", None):
+        try:
+            os.remove(stream.info_path)
+        except OSError as error:
+            print(f"Could not delete {stream.info_path}: {error}")

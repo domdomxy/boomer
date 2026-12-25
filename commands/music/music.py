@@ -11,6 +11,7 @@ from core.ui import reply
 
 from ..catalog import meta
 from .player import MAX_QUEUE, Player
+from .queue_view import QueueView
 from .source import SongError, find_track
 
 ALONE_TIMEOUT = 60  # seconds with no listeners before leaving
@@ -76,18 +77,27 @@ class Music(commands.Cog):
             return
 
         await ctx.defer(ephemeral=True)
+        # Search while joining, so the two waits overlap.
+        search = asyncio.create_task(find_track(query, ctx.author.display_name))
         try:
-            track = await find_track(query, ctx.author.display_name)
             player = await self.get_player(ctx, channel)
+            track = await search
         except SongError as error:
+            player = self.players.get(ctx.guild.id)
+            if player and not (player.current or player.queue):
+                await player.close()  # nothing to play, so don't linger
             await reply(ctx, "Can't play that", str(error), "warning")
             return
         except (discord.ClientException, asyncio.TimeoutError, RuntimeError) as error:
+            search.cancel()
             print(f"Voice connection failed: {error}")
             await reply(ctx, "Couldn't join",
                         "I couldn't connect to the voice channel. Check the bot's terminal.", "error")
             return
 
+        if self.players.get(ctx.guild.id) is not player:  # stopped while searching
+            await reply(ctx, "Cancelled", "The player was stopped before the song loaded.", "warning")
+            return
         if len(player.queue) >= MAX_QUEUE:
             await reply(ctx, "Queue full", f"The queue holds {MAX_QUEUE} songs.", "warning")
             return
@@ -145,15 +155,8 @@ class Music(commands.Cog):
         if not player or not (player.current or player.queue):
             await reply(ctx, "Queue", "The queue is empty.")
             return
-        lines = []
-        if player.current:
-            lines.append(f"**Now:** {player.current.link} `{player.current.length}`")
-        upcoming = list(player.queue)
-        lines += [f"**{number}.** {track.link} `{track.length}`"
-                  for number, track in enumerate(upcoming[:10], start=1)]
-        if len(upcoming) > 10:
-            lines.append(f"…and {len(upcoming) - 10} more")
-        await reply(ctx, "Queue", "\n".join(lines), "brand")
+        view = QueueView(self.bot, ctx.guild, self.players, ctx.author.id)
+        view.message = await ctx.send(embed=view.make_embed(), view=view)
 
     @commands.Cog.listener()
     async def on_voice_state_update(self, member, before, after):
