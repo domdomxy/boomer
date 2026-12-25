@@ -1,1 +1,1 @@
-"""Boomer command category."""
+"""General commands."""

@@ -15,7 +15,14 @@ Do not share your `.env` file or publish your Discord token.
 
 ## XP and ranking system
 
-The XP system is enabled by default in each server. Members earn a random **15 to 25 XP** for a qualifying message, with a **60-second cooldown** per member and server. Messages shorter than 5 characters, bot messages, and bot commands do not earn XP.
+The XP system is enabled by default in each server. A member can earn XP once every **60 seconds** per server:
+
+- **10 to 15 XP** at random for a message that counts.
+- **Up to 10 bonus XP** for longer messages (1 for every 2 different words).
+- **3 bonus XP** for an attachment.
+- **25 XP** at most per message.
+
+Nothing is earned for bot commands, repeating your last rewarded message, or messages with fewer than 5 letters or digits or fewer than 3 different characters (links, mentions and custom emojis are not counted). An attachment still earns XP on its own.
 
 XP, rankings, system settings, and level rewards are saved in `levels.db` in the project root. The database is created automatically and survives bot restarts.
 
@@ -59,6 +66,13 @@ The `rank` and `leaderboard` commands send generated PNG image cards instead of 
 
 ## Slash commands
 
-Boomer now supports slash commands alongside the existing prefix commands. For slash commands to appear, invite the bot with both the `bot` and `applications.commands` OAuth2 scopes. The bot syncs its slash commands with Discord when it starts; global command updates can take some time to appear.
+Every command works both as a prefix command and as a slash command. Invite the bot with the `bot` and `applications.commands` OAuth2 scopes. Slash commands are synced at startup; global updates can take some time to appear. Slash command replies are private, prefix command replies are normal channel messages.
 
-Slash-command replies are private (ephemeral), while prefix-command replies remain normal channel messages. The `cooldown`, `lock`, and `unlock` slash commands use channel options instead of the flexible text parsing available in their prefix versions.
+## Project layout
+
+- `bot.py` - entry point.
+- `core/` - bot class, settings, embeds, prefixes, durations and error handling.
+- `commands/` - one folder per help category.
+- `commands/catalog.py` - descriptions, usage and permissions of every command.
+
+To add a command, add its entry to `catalog.py`, then write it in a cog. A new file also needs a line in `EXTENSIONS` in `core/config.py`.

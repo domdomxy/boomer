@@ -1,1 +1,1 @@
-"""Boomer command packages."""
+"""Boomer commands, grouped by category."""

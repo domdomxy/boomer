@@ -1,1 +1,1 @@
-"""Boomer command category."""
+"""Utility commands."""

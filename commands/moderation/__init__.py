@@ -1,1 +1,1 @@
-"""Boomer command category."""
+"""Moderation commands."""
