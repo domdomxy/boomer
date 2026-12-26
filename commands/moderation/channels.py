@@ -11,8 +11,18 @@ from core.ui import build_embed, reply
 
 from ..catalog import meta
 from ..options import duration_suggestions, slowmode_suggestions
+from .logs import announce, post_log
 
 MAX_SLOWMODE = 6 * 3600  # Discord's limit
+MAX_LOCK = 28 * 86400  # longest temporary lock or unlock
+
+
+def require_on(ctx, channel, bot_permission):
+    """Check permissions in the targeted channel, which may not be the one typed in."""
+    if not channel.permissions_for(ctx.author).manage_channels:
+        raise commands.MissingPermissions(["manage_channels"])
+    if not getattr(channel.permissions_for(ctx.guild.me), bot_permission):
+        raise commands.BotMissingPermissions([bot_permission])
 
 
 class Channels(commands.Cog):
@@ -57,6 +67,9 @@ class Channels(commands.Cog):
                 self.bot, channel.guild, "Temporary channel change expired",
                 f"{channel.mention} has been **{state}** again. Its previous permission setting has been restored.",
             ))
+            await post_log(self.bot, channel.guild, "lock" if original is False else "unlock",
+                           "Temporary channel change expired",
+                           f"{channel.mention} has been **{state}** again.", channel.id)
         except discord.HTTPException as error:
             print(f"Could not restore permissions in {channel.id}: {error}")
         finally:
@@ -69,13 +82,19 @@ class Channels(commands.Cog):
         channel = channel or ctx.channel
         verb = "lock" if locking else "unlock"
         allowed = False if locking else None
+        if not isinstance(channel, discord.TextChannel):
+            await reply(ctx, "Text channels only",
+                        f"Pick a text channel to {verb}. Threads can't be {verb}ed this way.", "warning")
+            return
+        # Editing a channel's permission overrides needs Manage Roles, not Manage Channels.
+        require_on(ctx, channel, "manage_roles")
 
         if duration:
             seconds = parse_duration(duration)
-            if seconds is None:
+            if seconds is None or seconds > MAX_LOCK:
                 await reply(
                     ctx, "Invalid duration",
-                    "Use a duration such as `30s`, `10m`, `2h` or `1d`.\n"
+                    "Use a duration such as `30s`, `10m`, `1h30m` or `1d`, up to 28 days.\n"
                     f"Example: `{self.bot.prefixes.get(ctx.guild)}{verb} #general 5m`",
                     "warning",
                 )
@@ -95,14 +114,15 @@ class Channels(commands.Cog):
         await self.set_send_permission(channel, allowed, f"Channel {verb}ed by {ctx.author}")
         outcome = ("@everyone can no longer send messages." if locking
                    else "The @everyone send-message restriction has been removed.")
-        await reply(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed. {outcome}", "success")
+        await announce(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed. {outcome}")
 
     # ---- Commands
 
     @commands.hybrid_command(**meta("clear"))
+    @app_commands.default_permissions(manage_messages=True)
     @commands.guild_only()
     @commands.has_permissions(manage_messages=True)
-    @commands.bot_has_permissions(manage_messages=True)
+    @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
     @app_commands.describe(amount="Number of messages to delete (1-100)")
     async def clear(self, ctx, amount: int):
         if not 1 <= amount <= 100:
@@ -117,26 +137,24 @@ class Channels(commands.Cog):
         await ctx.defer(ephemeral=True)
         # A prefix command adds its own message to the channel; a slash command does not.
         own_message = 0 if ctx.interaction else 1
-        deleted = await ctx.channel.purge(limit=amount + own_message)
-        await reply(
+        # Pinned messages are usually important, so a bulk delete leaves them.
+        deleted = await ctx.channel.purge(limit=amount + own_message,
+                                          check=lambda message: not message.pinned)
+        await announce(
             ctx, "Messages cleared",
-            f"Successfully deleted **{max(0, len(deleted) - own_message)} message(s)** from {ctx.channel.mention}.",
-            "success", delete_after=6,
-        )
+            f"Successfully deleted **{max(0, len(deleted) - own_message)} message(s)** from {ctx.channel.mention}.", delete_after=6)
 
     @commands.hybrid_command(**meta("lock"))
+    @app_commands.default_permissions(manage_channels=True)
     @commands.guild_only()
-    @commands.has_permissions(manage_channels=True)
-    @commands.bot_has_permissions(manage_channels=True)
     @app_commands.describe(channel="Channel to lock (defaults to this one)",
                            duration="Optional: how long, e.g. 10m or 2h")
     async def lock(self, ctx, channel: Optional[discord.TextChannel] = None, duration: str = None):
         await self.apply_lock(ctx, channel, duration, locking=True)
 
     @commands.hybrid_command(**meta("unlock"))
+    @app_commands.default_permissions(manage_channels=True)
     @commands.guild_only()
-    @commands.has_permissions(manage_channels=True)
-    @commands.bot_has_permissions(manage_channels=True)
     @app_commands.describe(channel="Channel to unlock (defaults to this one)",
                            duration="Optional: how long, e.g. 10m or 2h")
     async def unlock(self, ctx, channel: Optional[discord.TextChannel] = None, duration: str = None):
@@ -148,14 +166,14 @@ class Channels(commands.Cog):
         return await duration_suggestions(interaction, current)
 
     @commands.hybrid_command(**meta("cooldown"))
+    @app_commands.default_permissions(manage_channels=True)
     @commands.guild_only()
-    @commands.has_permissions(manage_channels=True)
-    @commands.bot_has_permissions(manage_channels=True)
     @app_commands.describe(action="What to do with slowmode", channel="Channel to edit (defaults to this one)",
                            duration="Slowmode duration for set, such as 30s or 5m")
     async def cooldown(self, ctx, action: Optional[Literal["status", "set", "reset"]] = "status",
                        channel: Optional[discord.TextChannel] = None, duration: str = None):
         channel = channel or ctx.channel
+        require_on(ctx, channel, "manage_channels")
         seconds = parse_duration(duration) if duration else None
 
         if action == "status" and duration is None:
@@ -165,11 +183,11 @@ class Channels(commands.Cog):
                         f"**Channel:** {channel.mention}\n**Current slowmode:** {current}")
         elif action == "reset" and duration is None:
             await channel.edit(slowmode_delay=0)
-            await reply(ctx, "Slowmode disabled", f"Slowmode has been disabled in {channel.mention}.", "success")
+            await announce(ctx, "Slowmode disabled", f"Slowmode has been disabled in {channel.mention}.")
         elif action == "set" and seconds and seconds <= MAX_SLOWMODE:
             await channel.edit(slowmode_delay=seconds)
-            await reply(ctx, "Slowmode updated",
-                        f"**Channel:** {channel.mention}\n**New slowmode:** {format_duration(seconds)}", "success")
+            await announce(ctx, "Slowmode updated",
+                        f"**Channel:** {channel.mention}\n**New slowmode:** {format_duration(seconds)}")
         else:
             prefix = self.bot.prefixes.get(ctx.guild)
             await reply(

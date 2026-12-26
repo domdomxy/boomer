@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX_FILE = ROOT / "prefixes.json"
 LEVELS_DATABASE = ROOT / "levels.db"
+MODERATION_DATABASE = ROOT / "moderation.db"
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
@@ -12,8 +13,10 @@ EXTENSIONS = (
     "commands.general.general",
     "commands.general.help",
     "commands.levels.levels",
+    "commands.moderation.logs",
     "commands.moderation.channels",
     "commands.moderation.members",
+    "commands.moderation.roles",
     "commands.music.music",
     "commands.utility.prefix",
     "commands.utility.servers",

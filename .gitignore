@@ -6,3 +6,5 @@ __pycache__/
 levels.db
 levels.db-shm
 levels.db-wal
+# Boomer moderation database
+moderation.db

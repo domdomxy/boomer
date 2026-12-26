@@ -1,5 +1,6 @@
 """Commands that act on members: ban, kick, timeout and untimeout."""
 import datetime
+from typing import Union
 
 import discord
 from discord import app_commands
@@ -10,9 +11,15 @@ from core.ui import reply
 
 from ..catalog import meta
 from ..options import duration_suggestions
+from .logs import announce
 
 MAX_TIMEOUT = 28 * 86400  # Discord's limit
 NO_REASON = "No reason provided"
+
+
+def audit_reason(ctx, reason):
+    """Discord rejects audit log reasons longer than 512 characters."""
+    return f"{ctx.author} | {reason}"[:512]
 
 
 class Members(commands.Cog):
@@ -25,6 +32,10 @@ class Members(commands.Cog):
             problem = ("Action not allowed", f"You cannot {action} yourself.", "warning")
         elif member.id == self.bot.user.id:
             problem = ("Action not allowed", f"I cannot {action} myself.", "warning")
+        elif member.id == ctx.guild.owner_id:
+            problem = ("Action not allowed", "The server owner can't be targeted.", "error")
+        elif not isinstance(member, discord.Member):  # not in the server, so no roles
+            return True
         elif member.top_role >= ctx.author.top_role and ctx.guild.owner_id != ctx.author.id:
             problem = ("Role hierarchy restriction",
                        f"You cannot {action} a member whose highest role is equal to or higher than yours.",
@@ -42,29 +53,46 @@ class Members(commands.Cog):
         """Confirm a moderation action."""
         lines = [f"**Member:** {member.mention}", *details,
                  f"**Moderator:** {ctx.author.mention}", f"**Reason:** {reason}"]
-        await reply(ctx, title, "\n".join(lines), "success")
+        await announce(ctx, title, "\n".join(lines))
 
     @commands.hybrid_command(**meta("ban"))
+    @app_commands.default_permissions(ban_members=True)
     @commands.guild_only()
     @commands.has_permissions(ban_members=True)
     @commands.bot_has_permissions(ban_members=True)
     @app_commands.describe(member="Member to ban", reason="Why they are being banned")
-    async def ban(self, ctx, member: discord.Member, *, reason: str = NO_REASON):
+    async def ban(self, ctx, member: Union[discord.Member, discord.User], *, reason: str = NO_REASON):
         if await self.can_act_on(ctx, member, "ban"):
-            await member.ban(reason=f"{ctx.author} | {reason}")
+            await ctx.guild.ban(member, reason=audit_reason(ctx, reason))
             await self.report(ctx, "Member banned", member, reason)
 
+    @commands.hybrid_command(**meta("unban"))
+    @app_commands.default_permissions(ban_members=True)
+    @commands.guild_only()
+    @commands.has_permissions(ban_members=True)
+    @commands.bot_has_permissions(ban_members=True)
+    @app_commands.describe(user="User ID of the banned person", reason="Why they are being unbanned")
+    async def unban(self, ctx, user: discord.User, *, reason: str = NO_REASON):
+        try:
+            await ctx.guild.unban(user, reason=audit_reason(ctx, reason))
+        except discord.NotFound:
+            await reply(ctx, "Not banned", f"{user.mention} is not banned from this server.", "warning")
+            return
+        await self.report(ctx, "Member unbanned", user, reason)
+
     @commands.hybrid_command(**meta("kick"))
+    @app_commands.default_permissions(kick_members=True)
     @commands.guild_only()
     @commands.has_permissions(kick_members=True)
     @commands.bot_has_permissions(kick_members=True)
     @app_commands.describe(member="Member to kick", reason="Why they are being kicked")
     async def kick(self, ctx, member: discord.Member, *, reason: str = NO_REASON):
         if await self.can_act_on(ctx, member, "kick"):
-            await member.kick(reason=f"{ctx.author} | {reason}")
+            await member.kick(reason=audit_reason(ctx, reason))
             await self.report(ctx, "Member kicked", member, reason)
 
-    @commands.hybrid_command(name="timeout", aliases=["mute"], **meta("timeout"))
+    @commands.hybrid_command(name="timeout", **meta("timeout"))
+    @app_commands.default_permissions(moderate_members=True)
     @commands.guild_only()
     @commands.has_permissions(moderate_members=True)
     @commands.bot_has_permissions(moderate_members=True)
@@ -89,7 +117,7 @@ class Members(commands.Cog):
             return
 
         length = datetime.timedelta(seconds=seconds)
-        await member.timeout(length, reason=f"{ctx.author} | {reason}")
+        await member.timeout(length, reason=audit_reason(ctx, reason))
         expires = int((discord.utils.utcnow() + length).timestamp())
         await self.report(ctx, "Member timed out", member, reason,
                           f"**Duration:** {format_duration(seconds)}", f"**Expires:** <t:{expires}:F>")
@@ -98,7 +126,8 @@ class Members(commands.Cog):
     async def timeout_duration_autocomplete(self, interaction, current: str):
         return await duration_suggestions(interaction, current)
 
-    @commands.hybrid_command(name="untimeout", aliases=["unmute"], **meta("untimeout"))
+    @commands.hybrid_command(name="untimeout", **meta("untimeout"))
+    @app_commands.default_permissions(moderate_members=True)
     @commands.guild_only()
     @commands.has_permissions(moderate_members=True)
     @commands.bot_has_permissions(moderate_members=True)
@@ -109,7 +138,7 @@ class Members(commands.Cog):
                         f"{member.mention} does not currently have an active timeout.", "warning")
             return
         if await self.can_act_on(ctx, member, "untimeout"):
-            await member.timeout(None, reason=f"{ctx.author} | {reason}")
+            await member.timeout(None, reason=audit_reason(ctx, reason))
             await self.report(ctx, "Timeout removed", member, reason)
 
 

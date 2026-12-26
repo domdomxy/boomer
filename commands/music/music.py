@@ -46,7 +46,8 @@ class Music(commands.Cog):
         player = self.players.get(ctx.guild.id)
         if player is None:
             await reply(ctx, "Nothing playing", "I'm not playing anything right now.", "warning")
-        elif not ctx.author.voice or ctx.author.voice.channel != player.voice.channel:
+        elif not (ctx.author.guild_permissions.move_members  # moderators can step in from anywhere
+                  or (ctx.author.voice and ctx.author.voice.channel == player.voice.channel)):
             await reply(ctx, "Join my channel",
                         f"Join {player.voice.channel.mention} to control the music.", "warning")
         else:
@@ -55,6 +56,7 @@ class Music(commands.Cog):
 
     @commands.hybrid_command(name="play", aliases=["p"], **meta("play"))
     @commands.guild_only()
+    @commands.cooldown(1, 3, commands.BucketType.user)
     @app_commands.describe(query="Song name, or a YouTube / SoundCloud link")
     async def play(self, ctx, *, query: str):
         if not ctx.author.voice:
@@ -117,7 +119,7 @@ class Music(commands.Cog):
         player.voice.pause()
         await reply(ctx, "Paused", f"Use `{ctx.prefix}resume` to continue.")
 
-    @commands.hybrid_command(name="resume", **meta("resume"))
+    @commands.hybrid_command(name="resume", aliases=["unpause"], **meta("resume"))
     @commands.guild_only()
     async def resume(self, ctx):
         player = await self.active_player(ctx)
@@ -140,7 +142,7 @@ class Music(commands.Cog):
         else:
             await reply(ctx, "Nothing to skip", "No song is playing yet.", "warning")
 
-    @commands.hybrid_command(name="stop", aliases=["leave"], **meta("stop"))
+    @commands.hybrid_command(name="stop", aliases=["leave", "dc"], **meta("stop"))
     @commands.guild_only()
     async def stop(self, ctx):
         player = await self.active_player(ctx)

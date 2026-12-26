@@ -1,4 +1,4 @@
-"""Everyday commands: hello, ping, info, server and user."""
+"""Everyday commands: ping, info, server and user."""
 import datetime
 import platform
 from typing import Union
@@ -32,11 +32,7 @@ class General(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_command(**meta("hello"))
-    async def hello(self, ctx):
-        await reply(ctx, "Hello there!", f"Hey {ctx.author.mention}!\nI'm Boomer, ready to help.", "success")
-
-    @commands.hybrid_command(**meta("ping"))
+    @commands.hybrid_command(name="ping", aliases=["latency"], **meta("ping"))
     async def ping(self, ctx):
         latency = round(self.bot.latency * 1000)
         if latency < 150:
@@ -52,7 +48,7 @@ class General(commands.Cog):
             "success",
         )
 
-    @commands.hybrid_command(**meta("info"))
+    @commands.hybrid_command(name="info", aliases=["about", "botinfo"], **meta("info"))
     async def info(self, ctx):
         user = self.bot.user
         guild = ctx.guild
@@ -63,7 +59,7 @@ class General(commands.Cog):
 
         embed = make_embed(
             ctx, "Boomer | Bot Information",
-            "Your multipurpose Discord companion for moderation, utilities and translation.",
+            "Moderation, levels, music and utilities for your server.",
             "brand",
         )
         embed.set_thumbnail(url=user.display_avatar.url)

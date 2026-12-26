@@ -54,6 +54,11 @@ class Translate(commands.Cog):
     async def translate(self, ctx, source: str, target: str, *, text: str = None):
         await ctx.defer(ephemeral=True)
 
+        source, target = source.lower(), target.lower()
+        if source == target:
+            await reply(ctx, "Same language", "Choose two different languages.", "warning")
+            return
+
         text = text or await self.replied_text(ctx)
         if not text:
             await reply(

@@ -31,8 +31,9 @@ class Prefix(commands.Cog):
         elif not 1 <= len(new_prefix) <= 5 or any(char.isspace() for char in new_prefix):
             await reply(ctx, "Invalid prefix",
                         "Your prefix must contain **1 to 5 characters** and cannot contain spaces.", "warning")
-        elif new_prefix.startswith("<@"):
-            await reply(ctx, "Invalid prefix", "A user or role mention cannot be used as the prefix.", "warning")
+        elif new_prefix.startswith(("<", "/")) or "`" in new_prefix:
+            await reply(ctx, "Invalid prefix",
+                        "A prefix can't start with `/` or `<`, or contain a backtick.", "warning")
         else:
             self.bot.prefixes.set(ctx.guild, new_prefix)
             await reply(

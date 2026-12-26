@@ -50,7 +50,7 @@ class Help(commands.Cog):
         embed.set_footer(text="Boomer Help • <required> [optional]")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="help", aliases=["commands"], **meta("help"))
+    @commands.hybrid_command(name="help", aliases=["commands", "h"], **meta("help"))
     @app_commands.describe(topic="A category or a command (leave empty to see everything)")
     async def help(self, ctx, *, topic: str = None):
         prefix = self.bot.prefixes.get(ctx.guild)

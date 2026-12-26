@@ -28,6 +28,10 @@ def _describe(ctx, error):
     prefix = ctx.bot.prefixes.get(ctx.guild)
 
     if isinstance(error, commands.CommandNotFound):
+        # "!!!" or "! wow" is chat, not a mistyped command.
+        typed = ctx.message.content[len(ctx.prefix):]
+        if not typed[:1].isalnum():
+            return None
         attempted = ctx.message.content.split()[0]
         return ("Unknown command",
                 f"I don't recognize `{attempted}`.\nUse `{prefix}help` to see the commands available.",
@@ -85,7 +89,9 @@ class ErrorHandler(commands.Cog):
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx, error):
-        await reply(ctx, *_describe(ctx, _unwrap(error)))
+        answer = _describe(ctx, _unwrap(error))
+        if answer:
+            await reply(ctx, *answer)
 
 
 async def setup(bot):
