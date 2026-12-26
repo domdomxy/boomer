@@ -10,13 +10,10 @@ from core.ui import reply
 
 from ..catalog import meta
 from . import kitchen
+from .games import HUNT_WAIT
 from .kitchen import coins
-from .rules import RULES_VERSION, AgreeView, rules_embed
-from .store import EconomyError, Wallets
-
-
-class RulesPending(commands.CheckFailure):
-    """The member hasn't agreed to the economy rules yet."""
+from .base import EconomyCog
+from .rules import RULES_VERSION, rules_embed
 
 
 # Powers that must never be for sale.
@@ -40,27 +37,10 @@ def role_problem(role):
     return None
 
 
-class Economy(commands.Cog):
+class Economy(EconomyCog):
     def __init__(self, bot):
-        self.bot = bot
-        self.wallets = Wallets()
+        super().__init__(bot)
         self.buying = set()  # (guild, member) with a role purchase in progress
-
-    def cog_check(self, ctx):
-        if ctx.guild is None or ctx.command.name in ("economyrules", "gift", "take"):
-            return True  # guild_only answers direct messages
-        if not self.wallets.has_agreed(ctx.guild.id, ctx.author.id, RULES_VERSION):
-            raise RulesPending()
-        return True
-
-    async def cog_command_error(self, ctx, error):
-        if isinstance(getattr(error, "original", error), RulesPending):
-            await self.ask_to_agree(ctx)
-
-    async def ask_to_agree(self, ctx):
-        view = AgreeView(self.wallets, ctx.author.id)
-        view.message = await ctx.send("Agree to the rules to use the economy.",
-                                      embed=rules_embed(ctx.bot, ctx.guild), view=view, ephemeral=True)
 
     @commands.hybrid_command(name="economyrules", aliases=["erules"], **meta("economyrules"))
     @commands.guild_only()
@@ -194,6 +174,7 @@ class Economy(commands.Cog):
                     f"**Daily:** {state(wallet['daily_at'] + kitchen.DAILY_WAIT)}\n"
                     f"**Cook:** {state(wallet['cooked_at'] + kitchen.cook_wait(wallet['upgrades']))}\n"
                     f"**Deliver:** {state(wallet['delivered_at'] + kitchen.DELIVER_WAIT)}\n"
+                    f"**Hunt:** {state(wallet['hunted_at'] + HUNT_WAIT)}\n"
                     f"**Daily goal:** {min(kitchen.goal_progress(wallet, now), kitchen.GOAL_COOKS)}"
                     f"/{kitchen.GOAL_COOKS} dishes cooked", "brand")
 

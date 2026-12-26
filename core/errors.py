@@ -75,6 +75,11 @@ def _describe(ctx, error):
     # Raised by commands.moderation.toggles; matched by name so core doesn't import a cog.
     if type(error).__name__ == "CommandOff":
         return ("Command turned off", "This command is turned off here.", "warning")
+    if type(error).__name__ == "SlowDown":
+        if not error.warn and ctx.interaction is None:
+            return None  # stay quiet, so the warnings don't become spam
+        return ("Slow down",
+                f"You're using commands too fast. Wait **{int(error.retry_after) + 1} seconds**.", "warning")
     # The economy cog answers this one with its rules.
     if type(error).__name__ == "RulesPending":
         return None

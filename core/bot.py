@@ -8,6 +8,7 @@ from discord.ext import commands, tasks
 from .blacklist import Blacklist, BoomerTree
 from .config import EXTENSIONS
 from .prefixes import PrefixStore
+from .ratelimit import RateLimit
 from .visibility import is_private
 
 ACTIVITIES = (
@@ -46,8 +47,15 @@ class Boomer(commands.Bot):
         )
         self.prefixes = PrefixStore()
         self.blacklist = Blacklist()
+        self.rate_limit = RateLimit()
+        # call_once: counted once per command, for prefix and slash alike
+        self.add_check(self.check_rate, call_once=True)
         self.launch_time = datetime.datetime.now(datetime.timezone.utc)
         self._activities = cycle(ACTIVITIES)
+
+    def check_rate(self, ctx):
+        self.rate_limit.hit(ctx.author.id)
+        return True
 
     async def process_commands(self, message):
         # Silent, so a blacklisted user can't use the bot to spam a channel.

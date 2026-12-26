@@ -6,7 +6,7 @@ from contextlib import closing
 
 from core.config import ECONOMY_DATABASE
 
-from . import kitchen
+from . import games, kitchen
 
 
 class EconomyError(Exception):
@@ -27,7 +27,8 @@ class Wallets:
     def _read(self, db, guild_id, user_id):
         row = db.execute("SELECT balance, data FROM wallets WHERE guild_id = ? AND user_id = ?",
                          (guild_id, user_id)).fetchone()
-        wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "delivered_at": 0, "goal_day": 0, "goal_count": 0, "dishes": [], "upgrades": {}}
+        wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "delivered_at": 0, "goal_day": 0, "goal_count": 0, "weapon": "slingshot",
+                  "weapons": ["slingshot"], "trophies": {}, "hunted_at": 0, "dishes": [], "upgrades": {}}
         if row:
             wallet.update(json.loads(row[1]), balance=row[0])
         return wallet
@@ -106,6 +107,34 @@ class Wallets:
             wallet["balance"] += bet if side == guess else -bet
             return side, side == guess, wallet["balance"]
         return self._change(guild_id, user_id, action)
+
+    def arm(self, guild_id, user_id, weapon):
+        """Equip a weapon, buying it first if needed. Returns what it cost."""
+        def action(db, wallet):
+            price = 0 if weapon in wallet["weapons"] else games.WEAPONS[weapon][0]
+            if price > wallet["balance"]:
+                raise EconomyError(f"You need {kitchen.coins(price - wallet['balance'])} more for that.")
+            wallet["balance"] -= price
+            if weapon not in wallet["weapons"]:
+                wallet["weapons"].append(weapon)
+            wallet["weapon"] = weapon
+            return price
+        return self._change(guild_id, user_id, action)
+
+    def start_hunt(self, guild_id, user_id, now):
+        def action(db, wallet):
+            ready = wallet["hunted_at"] + games.HUNT_WAIT
+            if now < ready:
+                raise EconomyError(f"The woods are quiet. Hunt again <t:{int(ready) + 1}:R>.")
+            wallet["hunted_at"] = now
+            return wallet["weapon"]
+        return self._change(guild_id, user_id, action)
+
+    def trophy(self, guild_id, user_id, animal, pay):
+        def action(db, wallet):
+            wallet["trophies"][animal] = wallet["trophies"].get(animal, 0) + 1
+            wallet["balance"] += pay
+        self._change(guild_id, user_id, action)
 
     def adjust(self, guild_id, user_id, amount):
         """Owner gift (or removal, when negative). Never goes below zero."""
