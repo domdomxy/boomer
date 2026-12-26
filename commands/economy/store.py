@@ -1,5 +1,6 @@
 """Wallets, saved per server. Each action is one transaction, so nothing can be claimed twice."""
 import json
+import random
 import sqlite3
 from contextlib import closing
 
@@ -18,11 +19,15 @@ class Wallets:
         with closing(sqlite3.connect(path)) as db:
             db.execute("CREATE TABLE IF NOT EXISTS wallets (guild_id INTEGER, user_id INTEGER, "
                        "balance INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (guild_id, user_id))")
+            db.execute("CREATE TABLE IF NOT EXISTS agreements (guild_id INTEGER, user_id INTEGER, "
+                       "version INTEGER NOT NULL, PRIMARY KEY (guild_id, user_id))")
+            db.execute("CREATE TABLE IF NOT EXISTS shop_roles (guild_id INTEGER, role_id INTEGER, "
+                       "price INTEGER NOT NULL, PRIMARY KEY (guild_id, role_id))")
 
     def _read(self, db, guild_id, user_id):
         row = db.execute("SELECT balance, data FROM wallets WHERE guild_id = ? AND user_id = ?",
                          (guild_id, user_id)).fetchone()
-        wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "dishes": [], "upgrades": {}}
+        wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "delivered_at": 0, "goal_day": 0, "goal_count": 0, "dishes": [], "upgrades": {}}
         if row:
             wallet.update(json.loads(row[1]), balance=row[0])
         return wallet
@@ -70,10 +75,43 @@ class Wallets:
                 if len(wallet["dishes"]) == len(kitchen.DISHES):
                     bonus += kitchen.BOOK_BONUS
             wallet["cooked_at"] = now
+            count = kitchen.goal_progress(wallet, now) + 1
+            wallet["goal_day"], wallet["goal_count"] = int(now // 86400), count
+            goal = kitchen.GOAL_BONUS if count == kitchen.GOAL_COOKS else 0
+            wallet["balance"] += goal
             wallet["balance"] += pay + bonus
             return dict(dish=dish, rarity=rarity, pay=pay, bonus=bonus, new=new,
-                        found=len(wallet["dishes"]), balance=wallet["balance"],
+                        found=len(wallet["dishes"]), goal=goal, balance=wallet["balance"],
                         next=now + kitchen.cook_wait(wallet["upgrades"]))
+        return self._change(guild_id, user_id, action)
+
+    def deliver(self, guild_id, user_id, now, rng=random):
+        def action(db, wallet):
+            ready = wallet["delivered_at"] + kitchen.DELIVER_WAIT
+            if now < ready:
+                raise EconomyError(f"Your scooter needs a rest. Deliver again <t:{int(ready) + 1}:R>.")
+            pay = rng.randint(*kitchen.DELIVER_PAY)
+            wallet["delivered_at"] = now
+            wallet["balance"] += pay
+            return pay, wallet["balance"]
+        return self._change(guild_id, user_id, action)
+
+    def coinflip(self, guild_id, user_id, bet, guess, rng=random):
+        def action(db, wallet):
+            if not 1 <= bet <= kitchen.MAX_BET:
+                raise EconomyError(f"Bet between 1 and {kitchen.MAX_BET:,}.")
+            if bet > wallet["balance"]:
+                raise EconomyError(f"You only have {kitchen.coins(wallet['balance'])}.")
+            side = rng.choice(("heads", "tails"))
+            wallet["balance"] += bet if side == guess else -bet
+            return side, side == guess, wallet["balance"]
+        return self._change(guild_id, user_id, action)
+
+    def adjust(self, guild_id, user_id, amount):
+        """Owner gift (or removal, when negative). Never goes below zero."""
+        def action(db, wallet):
+            wallet["balance"] = max(0, wallet["balance"] + amount)
+            return wallet["balance"]
         return self._change(guild_id, user_id, action)
 
     def buy(self, guild_id, user_id, key):
@@ -83,7 +121,7 @@ class Wallets:
             if level >= len(prices):
                 raise EconomyError(f"Your {name.lower()} is already at the top level.")
             if wallet["balance"] < prices[level]:
-                raise EconomyError(f"You need {prices[level] - wallet['balance']:,} more noodles for that.")
+                raise EconomyError(f"You need {kitchen.coins(prices[level] - wallet['balance'])} more for that.")
             wallet["balance"] -= prices[level]
             wallet["upgrades"][key] = level + 1
             return name, level + 1, wallet["balance"]
@@ -92,13 +130,57 @@ class Wallets:
     def give(self, guild_id, giver_id, receiver_id, amount):
         def action(db, wallet):
             if amount > wallet["balance"]:
-                raise EconomyError(f"You only have {wallet['balance']:,} noodles.")
+                raise EconomyError(f"You only have {kitchen.coins(wallet['balance'])}.")
             other = self._read(db, guild_id, receiver_id)
             wallet["balance"] -= amount
             other["balance"] += amount
             self._write(db, guild_id, receiver_id, other)
             return wallet["balance"]
         return self._change(guild_id, giver_id, action)
+
+    def _run(self, query, *parameters):
+        with closing(sqlite3.connect(self.path)) as db:
+            with db:
+                return db.execute(query, parameters).fetchall()
+
+    def has_agreed(self, guild_id, user_id, version):
+        rows = self._run("SELECT version FROM agreements WHERE guild_id = ? AND user_id = ?",
+                         guild_id, user_id)
+        return bool(rows) and rows[0][0] >= version
+
+    def agree(self, guild_id, user_id, version):
+        self._run("INSERT OR REPLACE INTO agreements VALUES (?, ?, ?)", guild_id, user_id, version)
+
+    def place(self, guild_id, user_id):
+        """Position on the richest list, or None without any coins."""
+        balance = self.wallet(guild_id, user_id)["balance"]
+        if balance <= 0:
+            return None
+        return self._run("SELECT COUNT(*) + 1 FROM wallets WHERE guild_id = ? AND balance > ?",
+                         guild_id, balance)[0][0]
+
+    def shop_roles(self, guild_id):
+        """(role ID, price), cheapest first."""
+        return self._run("SELECT role_id, price FROM shop_roles WHERE guild_id = ? ORDER BY price",
+                         guild_id)
+
+    def add_shop_role(self, guild_id, role_id, price):
+        self._run("INSERT OR REPLACE INTO shop_roles VALUES (?, ?, ?)", guild_id, role_id, price)
+
+    def remove_shop_role(self, guild_id, role_id):
+        if role_id not in dict(self.shop_roles(guild_id)):
+            return False
+        self._run("DELETE FROM shop_roles WHERE guild_id = ? AND role_id = ?", guild_id, role_id)
+        return True
+
+    def pay(self, guild_id, user_id, amount):
+        """Take coins, or give them back with a negative amount."""
+        def action(db, wallet):
+            if amount > wallet["balance"]:
+                raise EconomyError(f"You need {kitchen.coins(amount - wallet['balance'])} more for that.")
+            wallet["balance"] -= amount
+            return wallet["balance"]
+        return self._change(guild_id, user_id, action)
 
     def richest(self, guild_id, limit=10):
         with closing(sqlite3.connect(self.path)) as db:

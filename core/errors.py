@@ -75,6 +75,9 @@ def _describe(ctx, error):
     # Raised by commands.moderation.toggles; matched by name so core doesn't import a cog.
     if type(error).__name__ == "CommandOff":
         return ("Command turned off", "This command is turned off here.", "warning")
+    # The economy cog answers this one with its rules.
+    if type(error).__name__ == "RulesPending":
+        return None
     if isinstance(error, commands.CheckFailure):
         return ("You cannot use this command", "You don't meet the requirements to run this command.", "error")
 

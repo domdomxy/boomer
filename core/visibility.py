@@ -14,6 +14,7 @@ PRIVATE_GROUPS = {
 # Only these exact commands.
 PRIVATE_COMMANDS = {
     "clear", "snipe clear",
+    "economyrules", "cooldowns", "gift", "take", "roleshop add", "roleshop remove",
     "tz set", "tz remove",
     "tag create", "tag embed", "tag edit", "tag set", "tag delete",
     "levels enable", "levels disable", "levelreward add", "levelreward remove",

@@ -88,6 +88,18 @@ The `rank` and `leaderboard` commands send generated PNG image cards instead of 
 
 Boomer saves roles when it starts, whenever they change and when a member leaves, so it can only restore members it has seen with those roles since this feature was added. Deleted roles, roles managed by integrations, the Muted role and roles ranked too high are skipped.
 
+## Noodle economy
+
+Members must agree to the rules (**I agree** button) before using any economy command, once per server. Edit them in `commands/economy/rules.py` and raise `RULES_VERSION` to ask everyone again.
+
+- `!daily`, `!cook`, `!cooldowns`, `!balance`, `!rich`, `!recipes`, `!shop`, `!buy`, `!give`
+- `!deliver` (hourly), `!coinflip 100 tails` (up to 5,000 per bet), and a bonus for cooking 5 times in a day.
+- `!gift @member 1000`, `!take @member 1000` - bot owner only.
+- Cooldowns and rewards are at the top of `commands/economy/kitchen.py`. `COOK_WAIT` is set to 10 seconds for testing.
+- `!economyrules` - read the rules.
+- `!roleshop`, `!roleshop buy @role` - spend noodles on roles.
+- `!roleshop add 5000 @role`, `!roleshop remove @role` - administrators only. Roles with staff permissions can't be sold.
+
 ## Time zones
 
 - `!tz set Tunis` - save your city and time zone. `Paris, France` and `Africa/Tunis` work too.
