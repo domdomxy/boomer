@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from core.config import SUPPORT_INVITE
 from core.ui import bot_name, make_embed, reply
 
 from ..catalog import meta
@@ -86,6 +87,7 @@ class General(commands.Cog):
             inline=False,
         )
         embed.add_field(name="Invite", value=f"[Add {bot_name(ctx.bot, ctx.guild)} to your server]({INVITE_URL})", inline=False)
+        embed.add_field(name="Support", value=f"[Join the support server]({SUPPORT_INVITE})", inline=False)
         embed.add_field(
             name="Technical",
             value=(

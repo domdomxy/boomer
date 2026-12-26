@@ -8,6 +8,9 @@ MODERATION_DATABASE = ROOT / "moderation.db"
 TIMEZONE_DATABASE = ROOT / "timezones.db"
 TTS_DATABASE = ROOT / "tts.db"
 ROOMS_DATABASE = ROOT / "voice_rooms.db"
+TICKETS_DATABASE = ROOT / "tickets.db"
+BLACKLIST_DATABASE = ROOT / "blacklist.db"
+SUPPORT_INVITE = "https://discord.gg/S5FfT9NPe5"  # shown in info and blacklist notices
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
@@ -15,12 +18,15 @@ EXTENSIONS = (
     "commands.activity.server",
     "commands.general.general",
     "commands.general.help",
+    "commands.general.welcome",
     "commands.levels.levels",
     "commands.moderation.logs",
     "commands.moderation.channels",
     "commands.moderation.members",
     "commands.moderation.roles",
     "commands.music.music",
+    "commands.tickets.tickets",
+    "commands.utility.blacklist",
     "commands.utility.prefix",
     "commands.utility.servers",
     "commands.utility.snipe",

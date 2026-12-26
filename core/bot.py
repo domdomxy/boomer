@@ -5,6 +5,7 @@ from itertools import cycle
 import discord
 from discord.ext import commands, tasks
 
+from .blacklist import Blacklist, BoomerTree
 from .config import EXTENSIONS
 from .prefixes import PrefixStore
 
@@ -33,10 +34,17 @@ class Boomer(commands.Bot):
             command_prefix=lambda bot, message: bot.prefixes.get(message.guild),
             intents=intents,
             help_command=None,
+            tree_cls=BoomerTree,
         )
         self.prefixes = PrefixStore()
+        self.blacklist = Blacklist()
         self.launch_time = datetime.datetime.now(datetime.timezone.utc)
         self._activities = cycle(ACTIVITIES)
+
+    async def process_commands(self, message):
+        # Silent, so a blacklisted user can't use the bot to spam a channel.
+        if not self.blacklist.blocks(message.author, message.guild):
+            await super().process_commands(message)
 
     async def get_context(self, origin, *, cls=BoomerContext):
         return await super().get_context(origin, cls=cls)

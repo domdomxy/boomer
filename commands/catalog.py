@@ -4,7 +4,7 @@ The same description is shown by slash commands, prefix commands and help.
 """
 
 # Categories, in the order the help menu shows them.
-CATEGORIES = ("moderation", "utility", "levels", "music", "voice", "general")
+CATEGORIES = ("moderation", "utility", "levels", "music", "voice", "tickets", "general")
 
 
 def _entry(category, description, usage="", permissions="Everyone", examples=(), aliases=()):
@@ -96,8 +96,18 @@ COMMANDS = {
     "tz remove": _entry("utility", "Delete your saved location and time zone.",
                         examples=["{prefix}tz remove"]),
     "tz list": _entry("utility", "List members who have set a time zone.", examples=["{prefix}tz list"]),
-    "servers": _entry("utility", "Bot owner only: list the bot's servers and leave one.",
-                      permissions="Bot owner", examples=["{prefix}servers"]),
+    "servers": _entry("utility", "Bot owner only: browse, search, leave or blacklist the bot's servers.",
+                      "[search]", "Bot owner", ["{prefix}servers", "{prefix}servers gaming"]),
+    "blacklist": _entry("utility", "Bot owner only: show blacklisted users and servers.",
+        usage="[search]", permissions="Bot owner", examples=["{prefix}blacklist"]),
+    "blacklist list": _entry("utility", "Bot owner only: show blacklisted users and servers.",
+        usage="[search]", permissions="Bot owner", examples=["{prefix}blacklist list"]),
+    "blacklist user": _entry("utility", "Bot owner only: block a user from using the bot.",
+        usage="<@user|ID> [reason]", permissions="Bot owner", examples=["{prefix}blacklist user 123456789012345678"]),
+    "blacklist server": _entry("utility", "Bot owner only: block a server and leave it.",
+        usage="<server ID> [reason]", permissions="Bot owner", examples=["{prefix}blacklist server 123456789012345678"]),
+    "blacklist remove": _entry("utility", "Bot owner only: unblock a user or server.",
+        usage="<ID>", permissions="Bot owner", examples=["{prefix}blacklist remove 123456789012345678"]),
     # Levels
     "rank": _entry("levels", "Show the level, XP and server rank of you or another member.",
                    "[@member]", examples=["{prefix}rank", "{prefix}rank @member"]),
@@ -197,6 +207,33 @@ COMMANDS = {
         usage="[voice channel]", permissions="Manage Server", examples=["{prefix}vc setup"]),
     "vc disable": _entry("voice", "Stop creating personal voice channels.",
         usage="", permissions="Manage Server", examples=["{prefix}vc disable"]),
+    # Tickets
+    "ticket": _entry("tickets", "Show open tickets and how to open one.",
+        usage="[setup|open|close|...]", permissions="Everyone", examples=["{prefix}ticket"]),
+    "ticket setup": _entry("tickets", "Set the staff role and post the Open a ticket button.",
+        usage="<@role> [#channel]", permissions="Administrator", examples=["{prefix}ticket setup @Staff #support"]),
+    "ticket panel": _entry("tickets", "Edit the ticket panel and the message inside new tickets.",
+        usage="", permissions="Ticket staff", examples=["{prefix}ticket panel"]),
+    "ticket transcripts": _entry("tickets", "Choose a private channel for transcripts of deleted tickets.",
+        usage="[#channel]", permissions="Administrator", examples=["{prefix}ticket transcripts #transcripts"]),
+    "ticket disable": _entry("tickets", "Stop members from opening new tickets.",
+        usage="", permissions="Administrator", examples=["{prefix}ticket disable"]),
+    "ticket open": _entry("tickets", "Open a private ticket with the staff.",
+        usage="[subject]", permissions="Everyone", examples=["{prefix}ticket open I can't see a channel"]),
+    "ticket claim": _entry("tickets", "Take charge of this ticket.",
+        usage="", permissions="Ticket staff", examples=["{prefix}ticket claim"]),
+    "ticket unclaim": _entry("tickets", "Release a claimed ticket for other staff.",
+        usage="", permissions="Ticket staff", examples=["{prefix}ticket unclaim"]),
+    "ticket close": _entry("tickets", "Close this ticket and hide it from the person who opened it.",
+        usage="[reason]", permissions="Opener or ticket staff", examples=["{prefix}ticket close Solved"]),
+    "ticket reopen": _entry("tickets", "Reopen a closed ticket.",
+        usage="", permissions="Ticket staff", examples=["{prefix}ticket reopen"]),
+    "ticket delete": _entry("tickets", "Save the transcript, then delete a closed ticket.",
+        usage="", permissions="Ticket staff", examples=["{prefix}ticket delete"]),
+    "ticket add": _entry("tickets", "Let another member into this ticket.",
+        usage="<@member>", permissions="Ticket staff", examples=["{prefix}ticket add @member"]),
+    "ticket remove": _entry("tickets", "Take an added member out of this ticket.",
+        usage="<@member>", permissions="Ticket staff", examples=["{prefix}ticket remove @member"]),
     # General
     "help": _entry("general", "Browse commands by category or look up a single command.",
                    "[category|command]",

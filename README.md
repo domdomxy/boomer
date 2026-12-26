@@ -131,6 +131,15 @@ An administrator runs `!vc setup` once. Anyone who joins **➕ Join to create** 
 
 Boomer needs **Manage Channels**, **Manage Roles**, **Move Members** and **Connect**.
 
+## Tickets
+
+1. An administrator runs `!ticket setup @Staff #support`. Boomer creates a **Tickets** category and posts an **Open a ticket** button.
+2. Optional: staff run `!ticket panel` to change the panel and the message inside new tickets. The message can use `{user}`, `{subject}`, `{details}`, `{number}` and `{server}`.
+3. Optional: `!ticket transcripts #private-channel` keeps a text copy of every deleted ticket.
+4. Members press the button (or run `!ticket open <subject>`) and get a private channel. Each member can have one open ticket.
+
+Staff can claim, unclaim, close, reopen and delete tickets, and use `!ticket add` / `!ticket remove`. The staff role and anyone with **Manage Server** count as staff. Boomer needs **Manage Channels** and **Manage Roles**.
+
 ## Translating
 
 `!tr fr Good morning` translates into French; the source language is detected. `!tr Bonjour` translates into English, `!tr en>ar Hello` sets the source, and replying to a message with `!tr ar` translates it. Members can also right-click (or long-press) a message and choose **Apps → Translate** to get it privately in their Discord language.

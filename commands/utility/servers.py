@@ -1,90 +1,183 @@
-"""Bot owner only: list every server the bot is in and leave any of them."""
+"""Bot owner only: browse the bot's servers, then leave or blacklist any of them."""
 import asyncio
 import math
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 from core.ui import bot_name, build_embed, reply
 
 from ..catalog import meta
+from ..general.welcome import welcome_channel
+from .blacklist_notice import notify_server
 
 PAGE_SIZE = 10
 
 
-class ServersView(discord.ui.View):
-    """Paginated server list. Leaving a server takes a selection and a confirmation."""
+async def send_farewell(bot, guild):
+    """Say goodbye before leaving. Never stops the bot from leaving."""
+    channel = welcome_channel(guild)
+    if channel is None:
+        return
+    embed = build_embed(
+        bot, guild, "Goodbye",
+        f"{bot_name(bot, guild)} is leaving this server at the bot owner's request.\n"
+        "Thanks for having me.", "brand")
+    embed.set_thumbnail(url=guild.me.display_avatar.url)
+    try:
+        await channel.send(embed=embed)
+    except discord.HTTPException as error:
+        print(f"Could not send the farewell message in {guild.id}: {error}")
 
-    def __init__(self, bot, owner_id):
+
+SORTS = {  # key: (label, sort key, newest or largest first)
+    "members": ("Most members", lambda guild: guild.member_count or 0, True),
+    "newest": ("Recently joined", lambda guild: guild.me.joined_at.timestamp() if guild.me.joined_at else 0, True),
+    "oldest": ("Joined longest ago", lambda guild: guild.me.joined_at.timestamp() if guild.me.joined_at else 0, False),
+    "name": ("Name", lambda guild: guild.name.casefold(), False),
+}
+
+
+def when(moment, style="d"):
+    return discord.utils.format_dt(moment, style) if moment else "unknown"
+
+
+class SearchForm(discord.ui.Modal, title="Search servers"):
+    query = discord.ui.TextInput(label="Part of the name, or the server ID", max_length=100)
+
+    def __init__(self, view):
+        super().__init__()
+        self.view = view
+
+    async def on_submit(self, interaction):
+        self.view.search, self.view.page = self.query.value.strip(), 0
+        await self.view.update(interaction)
+
+
+class ServersView(discord.ui.View):
+    """Three screens: the list, one server's details, and a confirmation."""
+
+    def __init__(self, bot, owner_id, search=""):
         super().__init__(timeout=180)
         self.bot = bot
         self.owner_id = owner_id
+        self.search = search
+        self.sort = "members"
         self.page = 0
-        self.selected = None  # server waiting for confirmation
+        self.selected = None  # server shown on the details screen
+        self.action = None  # "leave" or "blacklist" while waiting for confirmation
         self.message = None
         self.refresh()
 
-    def sorted_guilds(self):
-        return sorted(self.bot.guilds, key=lambda guild: guild.member_count or 0, reverse=True)
+    def matching_guilds(self):
+        _, key, reverse = SORTS[self.sort]
+        text = self.search.casefold()
+        found = [guild for guild in self.bot.guilds
+                 if not text or text in guild.name.casefold() or text == str(guild.id)]
+        return sorted(found, key=key, reverse=reverse)
 
-    def refresh(self):
-        """Rebuild the controls to match the current state."""
-        self.clear_items()
-        if self.selected:
-            self.add_button("Confirm leave", discord.ButtonStyle.danger, self.confirm_leave)
-            self.add_button("Cancel", discord.ButtonStyle.secondary, self.cancel)
-            return
+    def page_count(self, guilds):
+        return max(1, math.ceil(len(guilds) / PAGE_SIZE))
 
-        guilds = self.sorted_guilds()
-        last_page = max(0, math.ceil(len(guilds) / PAGE_SIZE) - 1)
-        self.page = min(self.page, last_page)
+    # ---- Controls
 
-        page_guilds = guilds[self.page * PAGE_SIZE:(self.page + 1) * PAGE_SIZE]
-        if page_guilds:
-            menu = discord.ui.Select(
-                placeholder="Choose a server to leave",
-                options=[
-                    discord.SelectOption(label=guild.name[:100], value=str(guild.id),
-                                         description=f"{guild.member_count} members")
-                    for guild in page_guilds
-                ],
-            )
-            menu.callback = self.choose_server
-            self.add_item(menu)
-
-        self.add_button("Previous", discord.ButtonStyle.secondary, self.previous_page, self.page == 0)
-        self.add_button("Next", discord.ButtonStyle.primary, self.next_page, self.page == last_page)
-
-    def add_button(self, label, style, callback, disabled=False):
-        button = discord.ui.Button(label=label, style=style, disabled=disabled)
+    def add_button(self, label, style, callback, disabled=False, row=None):
+        button = discord.ui.Button(label=label, style=style, disabled=disabled, row=row)
         button.callback = callback
         self.add_item(button)
 
-    def make_embed(self, notice=None):
+    def add_menu(self, placeholder, options, callback, row):
+        menu = discord.ui.Select(placeholder=placeholder, options=options, row=row)
+        menu.callback = callback
+        self.add_item(menu)
+
+    def refresh(self):
+        """Rebuild the controls to match the current screen."""
+        self.clear_items()
+        danger, plain = discord.ButtonStyle.danger, discord.ButtonStyle.secondary
+        if self.action:
+            label = "Confirm leave" if self.action == "leave" else "Confirm leave and blacklist"
+            self.add_button(label, danger, self.confirm)
+            self.add_button("Cancel", plain, self.cancel)
+            return
         if self.selected:
+            self.add_button("Back", plain, self.back)
+            self.add_button("Leave", danger, self.ask_leave)
+            self.add_button("Leave and blacklist", danger, self.ask_blacklist)
+            return
+
+        guilds = self.matching_guilds()
+        last_page = self.page_count(guilds) - 1
+        self.page = max(0, min(self.page, last_page))
+        shown = guilds[self.page * PAGE_SIZE:(self.page + 1) * PAGE_SIZE]
+        if shown:
+            self.add_menu("View a server", [
+                discord.SelectOption(label=guild.name[:100], value=str(guild.id),
+                                     description=f"{guild.member_count} members")
+                for guild in shown], self.choose_server, 0)
+        self.add_menu("Sort by", [
+            discord.SelectOption(label=label, value=key, default=key == self.sort)
+            for key, (label, _, _) in SORTS.items()], self.choose_sort, 1)
+        self.add_button("Previous", plain, self.previous_page, self.page == 0, row=2)
+        self.add_button("Next", plain, self.next_page, self.page == last_page, row=2)
+        self.add_button("Search", discord.ButtonStyle.primary, self.open_search, row=2)
+        if self.search:
+            self.add_button("Clear search", plain, self.clear_search, row=2)
+
+    # ---- Screens
+
+    def make_embed(self, notice=None):
+        if self.action:
+            guild = self.selected
+            extra = (" It will also be blacklisted, so it can't add the bot again."
+                     if self.action == "blacklist" else " A new invite brings the bot back.")
             return build_embed(
                 self.bot, None, "Leave this server?",
-                f"**{self.selected.name}** ({self.selected.member_count} members)\n"
-                f"{bot_name(self.bot)} will need a new invite to come back.",
-                "warning",
-            )
+                f"**{discord.utils.escape_markdown(guild.name)}** ({guild.member_count} members)\n"
+                f"{bot_name(self.bot)} will leave.{extra}", "warning")
+        if self.selected:
+            return self.details_embed(self.selected)
+        return self.list_embed(notice)
 
-        guilds = self.sorted_guilds()
+    def list_embed(self, notice):
+        guilds = self.matching_guilds()
         start = self.page * PAGE_SIZE
+        total = sum(guild.member_count or 0 for guild in guilds)
+        header = f"{len(guilds)} server(s), {total:,} members"
+        if self.search:
+            header += f" matching `{self.search.replace('`', '')}`"
         lines = [
-            f"**{number}.** {discord.utils.escape_markdown(guild.name)} - "
-            f"{guild.member_count} members (`{guild.id}`)"
+            f"**{number}. {discord.utils.escape_markdown(guild.name)}**\n"
+            f"{guild.member_count:,} members, joined {when(guild.me.joined_at)}"
             for number, guild in enumerate(guilds[start:start + PAGE_SIZE], start=start + 1)
         ]
-        total_members = sum(guild.member_count or 0 for guild in guilds)
-        header = f"**Servers:** {len(guilds)}\n**Total members:** {total_members}"
-        if notice:
-            header = f"{notice}\n\n{header}"
-
-        embed = build_embed(self.bot, None, f"{bot_name(self.bot)}'s Servers", header + "\n\n" + "\n".join(lines), "brand")
-        page_count = max(1, math.ceil(len(guilds) / PAGE_SIZE))
-        embed.set_footer(text=f"Page {self.page + 1} of {page_count}")
+        parts = [notice, header, "\n".join(lines) or "No servers found."]
+        embed = build_embed(self.bot, None, "Servers", "\n\n".join(filter(None, parts)), "brand")
+        embed.set_footer(text=f"Page {self.page + 1} of {self.page_count(guilds)}")
         return embed
+
+    def details_embed(self, guild):
+        embed = build_embed(self.bot, None, guild.name[:256], guild.description or "", "brand")
+        owner = guild.owner or self.bot.get_user(guild.owner_id)
+        bots = sum(member.bot for member in guild.members)
+        fields = (
+            ("Owner", f"{discord.utils.escape_markdown(str(owner)) if owner else 'Unknown'}\n`{guild.owner_id}`"),
+            ("Members", f"{guild.member_count:,} ({bots} bots)"),
+            ("Channels", f"{len(guild.text_channels)} text, {len(guild.voice_channels)} voice"),
+            ("Roles", str(len(guild.roles) - 1)),
+            ("Boosts", f"{guild.premium_subscription_count} (level {guild.premium_tier})"),
+            ("Created", when(guild.created_at)),
+            ("Bot joined", when(guild.me.joined_at, "R")),
+            ("Server ID", f"`{guild.id}`"),
+        )
+        for name, value in fields:
+            embed.add_field(name=name, value=value)
+        if guild.icon:
+            embed.set_thumbnail(url=guild.icon.url)
+        return embed
+
+    # ---- Actions
 
     async def update(self, interaction, notice=None):
         self.refresh()
@@ -100,29 +193,59 @@ class ServersView(discord.ui.View):
         self.selected = self.bot.get_guild(int(interaction.data["values"][0]))
         await self.update(interaction)
 
-    async def confirm_leave(self, interaction):
-        guild, self.selected = self.selected, None
+    async def choose_sort(self, interaction):
+        self.sort, self.page = interaction.data["values"][0], 0
+        await self.update(interaction)
+
+    async def open_search(self, interaction):
+        await interaction.response.send_modal(SearchForm(self))
+
+    async def clear_search(self, interaction):
+        self.search, self.page = "", 0
+        await self.update(interaction)
+
+    async def back(self, interaction):
+        self.selected = None
+        await self.update(interaction)
+
+    async def ask_leave(self, interaction):
+        self.action = "leave"
+        await self.update(interaction)
+
+    async def ask_blacklist(self, interaction):
+        self.action = "blacklist"
+        await self.update(interaction)
+
+    async def cancel(self, interaction):
+        self.action = None
+        await self.update(interaction)
+
+    async def confirm(self, interaction):
+        guild, action = self.selected, self.action
+        self.selected = self.action = None
+        # Sending the goodbye and leaving can take longer than a button click allows.
+        await interaction.response.defer()
+        name = discord.utils.escape_markdown(guild.name)
+        if action == "blacklist":
+            self.bot.blacklist.add(guild.id, "server", "", guild.name)
+            await notify_server(self.bot, guild)
+        else:
+            await send_farewell(self.bot, guild)
         try:
             await guild.leave()
         except discord.HTTPException as error:
             print(f"Could not leave server {guild.id}: {error}")
-            await self.update(interaction, f"I couldn't leave **{guild.name}**.")
-            return
-
-        # The cached list can lag behind, so wait for Discord to confirm the removal.
-        await interaction.response.defer()
-        if self.bot.get_guild(guild.id):
-            try:
-                await self.bot.wait_for("guild_remove", check=lambda left: left.id == guild.id, timeout=5)
-            except asyncio.TimeoutError:
-                pass
+            notice = f"I couldn't leave **{name}**."
+        else:
+            # The cached list can lag behind, so wait for Discord to confirm the removal.
+            if self.bot.get_guild(guild.id):
+                try:
+                    await self.bot.wait_for("guild_remove", check=lambda left: left.id == guild.id, timeout=5)
+                except asyncio.TimeoutError:
+                    pass
+            notice = f"Left **{name}**" + (" and blacklisted it." if action == "blacklist" else ".")
         self.refresh()
-        await interaction.edit_original_response(
-            embed=self.make_embed(f"Left **{guild.name}**."), view=self)
-
-    async def cancel(self, interaction):
-        self.selected = None
-        await self.update(interaction)
+        await interaction.edit_original_response(embed=self.make_embed(notice), view=self)
 
     async def previous_page(self, interaction):
         self.page -= 1
@@ -148,8 +271,9 @@ class Servers(commands.Cog):
 
     @commands.hybrid_command(hidden=True, **meta("servers"))
     @commands.is_owner()
-    async def servers(self, ctx):
-        view = ServersView(self.bot, ctx.author.id)
+    @app_commands.describe(search="Part of a server name, or its ID")
+    async def servers(self, ctx, *, search: str = ""):
+        view = ServersView(self.bot, ctx.author.id, search.strip()[:100])
 
         # Slash replies are private. A prefix command in a server goes to DMs instead,
         # so other members never see the list.

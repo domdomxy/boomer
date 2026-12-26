@@ -25,7 +25,7 @@ class Levels(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message):
-        if message.guild is None or message.author.bot:
+        if message.guild is None or message.author.bot or self.bot.blacklist.blocks(message.author):
             return
         if (await self.bot.get_context(message)).valid:  # commands earn nothing
             return

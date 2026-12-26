@@ -113,7 +113,7 @@ class VoiceRooms(commands.Cog):
             return
         if before.channel and self.store.owner(before.channel.id) and not has_people(before.channel):
             await self.delete_room(before.channel)
-        if after.channel and not member.bot and after.channel.id == self.store.hub(member.guild.id):
+        if after.channel and not member.bot and not self.bot.blacklist.blocks(member) and after.channel.id == self.store.hub(member.guild.id):
             await self.try_create(member, after.channel)
 
     @commands.Cog.listener()

@@ -1,6 +1,8 @@
 """Buttons the room owner can press instead of typing commands."""
 import discord
 
+from core.blacklist import allow_interaction
+
 
 class ValueModal(discord.ui.Modal):
     """A one-field popup that passes what was typed to a room action."""
@@ -22,6 +24,9 @@ class RoomPanel(discord.ui.View):
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
+
+    async def interaction_check(self, interaction):
+        return await allow_interaction(interaction)
 
     @discord.ui.button(label="Lock", emoji="🔒", custom_id="room:lock")
     async def lock(self, interaction, button):

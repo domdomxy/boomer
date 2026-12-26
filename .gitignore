@@ -14,3 +14,7 @@ timezones.db
 tts.db
 # Temporary voice channels
 voice_rooms.db
+# Support tickets
+tickets.db
+# Blacklisted users and servers
+blacklist.db

@@ -201,7 +201,7 @@ class TextToSpeech(commands.Cog, name="TTS"):
     @commands.Cog.listener()
     async def on_message(self, message):
         """Read the set channel aloud, joining the author's voice channel if needed."""
-        if message.guild is None or message.author.bot:
+        if message.guild is None or message.author.bot or self.bot.blacklist.blocks(message.author):
             return
         server = self.store.server(message.guild.id)
         if not server.enabled or message.channel.id != server.channel_id:
