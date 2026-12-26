@@ -7,7 +7,7 @@ Prefix commands are unaffected, since Discord has no private replies for them.
 # The command and all its subcommands.
 PRIVATE_GROUPS = {
     "blacklist", "servers",              # bot owner
-    "modlog", "trigger", "ticket", "vc",  # setup, staff and channel owner controls
+    "modlog", "command", "antiraid", "trigger", "ticket", "vc",  # setup, staff and channel owner controls
     "help", "translate",                  # only useful to the person asking
 }
 

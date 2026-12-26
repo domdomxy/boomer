@@ -68,6 +68,9 @@ def _describe(ctx, error):
         return ("Server only command", "This command can only be used inside a Discord server.", "warning")
     if isinstance(error, commands.DisabledCommand):
         return ("Command unavailable", "This command is currently disabled.", "warning")
+    # Raised by commands.moderation.toggles; matched by name so core doesn't import a cog.
+    if type(error).__name__ == "CommandOff":
+        return ("Command turned off", "This command is turned off here.", "warning")
     if isinstance(error, commands.CheckFailure):
         return ("You cannot use this command", "You don't meet the requirements to run this command.", "error")
 

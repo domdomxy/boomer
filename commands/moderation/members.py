@@ -14,11 +14,11 @@ from core.ui import build_embed, reply
 
 from ..catalog import meta
 from ..options import duration_suggestions
+from .log_embeds import NO_REASON, labelled_fields
 from .logs import announce, post_log
 
 MAX_TIMEOUT = 28 * 86400  # Discord's limit
 MAX_TEMP_BAN = 365 * 86400
-NO_REASON = "No reason provided"
 DM_FAILED = "**DM:** I couldn't message them."
 
 
@@ -81,11 +81,10 @@ class Members(commands.Cog):
         await guild.unban(entry.user, reason="Temporary ban expired")
         self.store.remove_temp_ban(guild.id, user_id)
         link = await self.rejoin_link(guild)
-        sent = await self.notify(guild, entry.user, "unbanned", NO_REASON,
-                                 extra="Your temporary ban has ended." + (f"\nRejoin: {link}" if link else ""))
-        details = "" if sent or entry.user.bot else f"\n{DM_FAILED}"
+        await self.notify(guild, entry.user, "unbanned", NO_REASON,
+                          extra="Your temporary ban has ended." + (f"\nRejoin: {link}" if link else ""))
         await post_log(self.bot, guild, "unban", "Temporary ban expired",
-                       f"**Member:** {entry.user.mention}{details}")
+                       target=entry.user, moderator="Automatic")
 
     @commands.Cog.listener()
     async def on_member_unban(self, guild, user):
@@ -146,9 +145,9 @@ class Members(commands.Cog):
 
     async def report(self, ctx, title, member, reason, *details):
         """Confirm a moderation action."""
-        lines = [f"**Member:** {member.mention}", *details,
-                 f"**Moderator:** {ctx.author.mention}", f"**Reason:** {reason}"]
-        await announce(ctx, title, "\n".join(lines))
+        lines = [f"**Member:** {member.mention}", *details, f"**Reason:** {reason}"]
+        await announce(ctx, title, "\n".join(lines), target=member, reason=reason,
+                       fields=labelled_fields(details))
 
     @commands.hybrid_command(**meta("ban"))
     @app_commands.default_permissions(ban_members=True)

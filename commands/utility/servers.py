@@ -10,6 +10,7 @@ from core.ui import bot_name, build_embed, reply
 
 from ..catalog import meta
 from ..general.welcome import welcome_channel
+from ..moderation.logs import post_bot_ban
 from .blacklist_notice import notify_server
 
 PAGE_SIZE = 10
@@ -255,6 +256,8 @@ class ServersView(discord.ui.View):
         if action == "blacklist":
             self.bot.blacklist.add(guild.id, "server", "", guild.name)
             await notify_server(self.bot, guild)
+            await post_bot_ban(self.bot, "blacklist", "Server banned from the bot",
+                               fields=[("Server", f"{name}\n`{guild.id}`")])
         else:
             await send_farewell(self.bot, guild)
         try:

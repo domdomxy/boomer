@@ -6,6 +6,8 @@ from .config import MODERATION_DATABASE
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS log_channels (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS log_targets (guild_id INTEGER, channel_id INTEGER, shows TEXT NOT NULL DEFAULT 'all',
+    PRIMARY KEY (guild_id, channel_id));
 CREATE TABLE IF NOT EXISTS log_disabled (guild_id INTEGER, kind TEXT, PRIMARY KEY (guild_id, kind));
 CREATE TABLE IF NOT EXISTS mutes (guild_id INTEGER, user_id INTEGER, until REAL, PRIMARY KEY (guild_id, user_id));
 CREATE TABLE IF NOT EXISTS temp_bans (guild_id INTEGER, user_id INTEGER, until REAL, reason TEXT,
@@ -20,24 +22,39 @@ class ModStore:
         self.path = path
         with closing(sqlite3.connect(path)) as db:
             db.executescript(SCHEMA)
+            if "shows" not in [column[1] for column in db.execute("PRAGMA table_info(log_targets)")]:
+                db.execute("ALTER TABLE log_targets ADD COLUMN shows TEXT NOT NULL DEFAULT 'all'")
+            with db:  # move the old single log channel over, once
+                db.execute("INSERT OR IGNORE INTO log_targets (guild_id, channel_id) SELECT guild_id, channel_id FROM log_channels")
+                db.execute("DELETE FROM log_channels")
 
     def _run(self, query, *parameters):
         with closing(sqlite3.connect(self.path)) as db:
             with db:
                 return db.execute(query, parameters).fetchall()
 
-    # ---- Log channel
+    # ---- Log channels
 
-    def log_channel(self, guild_id):
-        rows = self._run("SELECT channel_id FROM log_channels WHERE guild_id = ?", guild_id)
-        return rows[0][0] if rows else None
+    def log_channels(self, guild_id):
+        rows = self._run("SELECT channel_id FROM log_targets WHERE guild_id = ? ORDER BY rowid", guild_id)
+        return [channel_id for channel_id, in rows]
 
-    def set_log_channel(self, guild_id, channel_id):
-        """Save the log channel, or remove it when channel_id is None."""
-        if channel_id is None:
-            self._run("DELETE FROM log_channels WHERE guild_id = ?", guild_id)
-        else:
-            self._run("INSERT OR REPLACE INTO log_channels VALUES (?, ?)", guild_id, channel_id)
+    def log_targets(self, guild_id):
+        """{channel_id: "all", "public" or "private"}, in the order they were added."""
+        return dict(self._run(
+            "SELECT channel_id, shows FROM log_targets WHERE guild_id = ? ORDER BY rowid", guild_id))
+
+    def add_log_channel(self, guild_id, channel_id, shows="all"):
+        """Add a channel, or change what an existing one shows."""
+        self._run("INSERT INTO log_targets VALUES (?, ?, ?) "
+                  "ON CONFLICT(guild_id, channel_id) DO UPDATE SET shows = excluded.shows",
+                  guild_id, channel_id, shows)
+
+    def remove_log_channel(self, guild_id, channel_id):
+        self._run("DELETE FROM log_targets WHERE guild_id = ? AND channel_id = ?", guild_id, channel_id)
+
+    def clear_log_channels(self, guild_id):
+        self._run("DELETE FROM log_targets WHERE guild_id = ?", guild_id)
 
     def disabled_logs(self, guild_id):
         return {kind for kind, in self._run("SELECT kind FROM log_disabled WHERE guild_id = ?", guild_id)}

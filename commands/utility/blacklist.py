@@ -8,6 +8,7 @@ from discord.ext import commands
 from core.ui import reply
 
 from ..catalog import meta
+from ..moderation.logs import post_bot_ban
 from .blacklist_notice import notify_server, notify_unblocked, notify_user
 from .blacklist_view import BlacklistView
 
@@ -85,6 +86,10 @@ class Blacklisting(commands.Cog):
         if not already and not await notify_user(self.bot, target):
             answer += " I couldn't DM them."
         await reply(ctx, "Blacklist", answer, "success")
+        if not already:
+            await post_bot_ban(self.bot, "blacklist", "User banned from the bot",
+                               target=self.bot.get_user(target) or discord.Object(target),
+                               reason=reason[:100])
 
     @blacklist.command(name="server", **meta("blacklist server"))
     @commands.is_owner()
@@ -95,10 +100,15 @@ class Blacklisting(commands.Cog):
             await reply(ctx, "Blacklist", "Give a server ID.", "warning")
             return
         guild = self.bot.get_guild(target)
+        already = target in self.bot.blacklist.entries
         self.bot.blacklist.add(target, "server", reason[:100], guild.name if guild else "")
         answer = f"Server `{target}` is blacklisted." + (" Leaving it now." if guild else "")
         # Answer first: this command may have been used inside that server.
         await reply(ctx, "Blacklist", answer, "success")
+        if not already:
+            name = discord.utils.escape_markdown(guild.name) if guild else "Unknown"
+            await post_bot_ban(self.bot, "blacklist", "Server banned from the bot",
+                               fields=[("Server", f"{name}\n`{target}`")], reason=reason[:100])
         if guild:
             await self.leave(guild)
 
@@ -117,6 +127,11 @@ class Blacklisting(commands.Cog):
             if not await notify_unblocked(self.bot, target_id):
                 answer += " I couldn't DM them."
         await reply(ctx, "Blacklist", answer, "success")
+        if kind == "user":
+            details = {"target": self.bot.get_user(target_id) or discord.Object(target_id)}
+        else:
+            details = {"fields": [("Server", f"`{target_id}`")]}
+        await post_bot_ban(self.bot, "unblacklist", "Bot ban lifted", **details)
 
 
 async def setup(bot):

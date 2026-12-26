@@ -170,3 +170,36 @@ Staff can claim, unclaim, close, reopen and delete tickets, and use `!ticket add
 `!tr fr Good morning` translates into French; the source language is detected. `!tr Bonjour` translates into English, `!tr en>ar Hello` sets the source, and replying to a message with `!tr ar` translates it. Members can also right-click (or long-press) a message and choose **Apps → Translate** to get it privately in their Discord language.
 
 Text goes to Google's free translation endpoint (unofficial), or to MyMemory if that fails.
+
+## Turning commands off
+
+Members with **Manage Server** can switch off a command or a whole category.
+
+- `!command disable music` - off in the whole server.
+- `!command enable music #music` - then allow it in one channel.
+- `!command disable rank #general` - off in one channel.
+- `!command` lists the rules, and `!command reset` removes them all. Quote two-word names: `"ticket open"`.
+
+Channel rules beat server rules, and threads follow their parent channel. `help`, `command`, `prefix`, `blacklist` and `servers` can't be turned off. Buttons already posted (ticket panels, menus) keep working.
+
+## Log channels
+
+Administrators can send the moderation log to up to 5 channels with `!modlog add` and `!modlog remove`. `!modlog set` replaces them all with one that shows everything.
+
+Each channel shows `all`, `public` or `private` logs:
+
+- `!modlog add #punishments public` - bans, softbans, unbans, kicks, timeouts, mutes and their reversals.
+- `!modlog add #staff-logs private` - roles, restores, clears, locks, unlocks and slowmode.
+
+Bot blacklist changes are public logs, posted only in the support server (found through the support invite). The log type switches apply before channel routing.
+
+## Tests
+
+Run `python -m unittest discover tests`.
+
+## Anti-raid and lockdown
+
+- `!antiraid on [age]` kicks accounts younger than the age (default `7d`) as they join. `!antiraid off` stops it, and `!antiraid` shows the setting.
+- `!lockdown [reason]` stops members from sending messages, reacting, creating threads and joining voice in public channels. `!lockdown end` restores the previous permissions.
+
+Lockdown needs Administrator to use, and the bot needs Manage Roles plus the permissions it is blocking. Staff (Manage Messages or Timeout Members) can still talk. Channels created during a lockdown and per-member allows are not locked.

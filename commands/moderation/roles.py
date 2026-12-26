@@ -13,6 +13,7 @@ from core.ui import reply
 
 from ..catalog import meta
 from ..options import duration_suggestions
+from .log_embeds import labelled_fields
 from .logs import announce, post_log
 from .members import NO_REASON, audit_reason
 
@@ -99,7 +100,7 @@ class Roles(commands.Cog):
                     print(f"Could not unmute {user_id} in {guild_id}: {error}")
                     continue  # keep the record and try again
                 await post_log(self.bot, guild, "unmute", "Mute expired",
-                               f"**Member:** {member.mention}")
+                               target=member, moderator="Automatic")
             self.store.remove_mute(guild_id, user_id)
 
     @end_mutes.before_loop
@@ -264,10 +265,12 @@ class Roles(commands.Cog):
         reason = audit_reason(ctx, "role command")
         if adding:
             await member.add_roles(role, reason=reason)
-            await announce(ctx, "Role added", f"Gave {role.mention} to {member.mention}.")
+            await announce(ctx, "Role added", f"Gave {role.mention} to {member.mention}.",
+                           target=member, fields=[("Role", role.mention)])
         else:
             await member.remove_roles(role, reason=reason)
-            await announce(ctx, "Role removed", f"Took {role.mention} from {member.mention}.")
+            await announce(ctx, "Role removed", f"Took {role.mention} from {member.mention}.",
+                           target=member, fields=[("Role", role.mention)])
 
     # ---- Restore roles
 
@@ -312,7 +315,8 @@ class Roles(commands.Cog):
             lines.append(f"**Skipped:** {deleted} deleted role(s)")
 
         if to_add:
-            await announce(ctx, "Roles restored", "\n".join(lines))
+            await announce(ctx, "Roles restored", "\n".join(lines), target=member,
+                           fields=labelled_fields(lines[1:]))
         else:
             await reply(ctx, "No roles restored", "\n".join(lines), "warning")
 

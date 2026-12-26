@@ -106,6 +106,11 @@ class Translate(commands.Cog):
 
     async def translate_message(self, interaction: discord.Interaction, message: discord.Message):
         """Apps → Translate: privately, into the language of the person's Discord app."""
+        toggles = self.bot.get_cog("Toggles")
+        if toggles and interaction.guild and not toggles.allows(
+                interaction.channel, "translate", "utility"):
+            await interaction.response.send_message("This command is turned off here.", ephemeral=True)
+            return
         text = message.clean_content.strip()
         if not text:
             await interaction.response.send_message("That message has no text.", ephemeral=True)

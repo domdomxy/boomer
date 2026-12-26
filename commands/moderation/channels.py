@@ -1,5 +1,7 @@
 """Commands that act on channels: clear, lock, unlock and cooldown."""
 import asyncio
+import datetime
+from collections import Counter
 from typing import Literal, Optional
 
 import discord
@@ -23,6 +25,15 @@ def require_on(ctx, channel, bot_permission):
         raise commands.MissingPermissions(["manage_channels"])
     if not getattr(channel.permissions_for(ctx.guild.me), bot_permission):
         raise commands.BotMissingPermissions([bot_permission])
+
+
+def clear_fields(ctx, deleted):
+    """Where, how many, and whose messages were removed."""
+    if ctx.interaction is None:  # leave out the command message itself
+        deleted = [message for message in deleted if message.id != ctx.message.id]
+    authors = Counter(message.author.id for message in deleted).most_common(5)
+    return [("Channel", ctx.channel.mention), ("Messages", len(deleted)),
+            ("From", "\n".join(f"<@{author}> × {count}" for author, count in authors))]
 
 
 class Channels(commands.Cog):
@@ -68,8 +79,8 @@ class Channels(commands.Cog):
                 f"{channel.mention} has been **{state}** again.",
             ))
             await post_log(self.bot, channel.guild, "lock" if original is False else "unlock",
-                           "Temporary channel change expired",
-                           f"{channel.mention} has been **{state}** again.", channel.id)
+                           f"Channel {state} again", skip_channel_id=channel.id,
+                           moderator="Automatic", fields=[("Channel", channel.mention)])
         except discord.HTTPException as error:
             print(f"Could not restore permissions in {channel.id}: {error}")
         finally:
@@ -117,17 +128,20 @@ class Channels(commands.Cog):
                 return
             # A temporary unlock explicitly allows messages until it expires.
             await self.change_temporarily(channel, False if locking else True, seconds)
-            await reply(
+            ends = discord.utils.utcnow() + datetime.timedelta(seconds=seconds)
+            await announce(
                 ctx, f"Channel {verb}ed temporarily",
                 f"{channel.mention} has been {verb}ed for {format_duration(seconds)}.",
-                "success",
+                fields=[("Channel", channel.mention), ("Duration", format_duration(seconds)),
+                        ("Ends", discord.utils.format_dt(ends, "R"))],
             )
             return
 
         self.cancel_timer(channel.id)
         self.original_permissions.pop(channel.id, None)
         await self.set_send_permission(channel, allowed, f"Channel {verb}ed by {ctx.author}")
-        await announce(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed.")
+        await announce(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed.",
+                       fields=[("Channel", channel.mention)])
 
     # ---- Commands
 
@@ -159,7 +173,8 @@ class Channels(commands.Cog):
             return
         await announce(
             ctx, "Messages cleared",
-            f"Successfully deleted **{max(0, len(deleted) - own_message)} message(s)** from {ctx.channel.mention}.", delete_after=6)
+            f"Successfully deleted **{max(0, len(deleted) - own_message)} message(s)** from {ctx.channel.mention}.",
+            fields=clear_fields(ctx, deleted), delete_after=6)
 
     @commands.hybrid_command(**meta("lock"))
     @app_commands.default_permissions(manage_channels=True)
@@ -203,16 +218,21 @@ class Channels(commands.Cog):
                 await reply(ctx, "Already disabled",
                             f"Slowmode is already disabled in {channel.mention}.", "warning")
                 return
+            was = format_duration(channel.slowmode_delay)
             await channel.edit(slowmode_delay=0)
-            await announce(ctx, "Slowmode disabled", f"Slowmode has been disabled in {channel.mention}.")
+            await announce(ctx, "Slowmode disabled", f"Slowmode has been disabled in {channel.mention}.",
+                           fields=[("Channel", channel.mention), ("Was", was)])
         elif action == "set" and seconds and seconds <= MAX_SLOWMODE:
             if channel.slowmode_delay == seconds:
                 await reply(ctx, "Already set", f"Slowmode in {channel.mention} is already "
                             f"{format_duration(seconds)}.", "warning")
                 return
+            was = format_duration(channel.slowmode_delay) if channel.slowmode_delay else "Off"
             await channel.edit(slowmode_delay=seconds)
             await announce(ctx, "Slowmode updated",
-                        f"**Channel:** {channel.mention}\n**New slowmode:** {format_duration(seconds)}")
+                        f"**Channel:** {channel.mention}\n**New slowmode:** {format_duration(seconds)}",
+                           fields=[("Channel", channel.mention), ("Before", was),
+                                   ("After", format_duration(seconds))])
         else:
             prefix = self.bot.prefixes.get(ctx.guild)
             await reply(
