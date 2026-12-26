@@ -10,3 +10,7 @@ levels.db-wal
 moderation.db
 # Member time zones
 timezones.db
+# Text-to-speech settings
+tts.db
+# Temporary voice channels
+voice_rooms.db

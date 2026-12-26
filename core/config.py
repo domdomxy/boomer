@@ -6,6 +6,8 @@ PREFIX_FILE = ROOT / "prefixes.json"
 LEVELS_DATABASE = ROOT / "levels.db"
 MODERATION_DATABASE = ROOT / "moderation.db"
 TIMEZONE_DATABASE = ROOT / "timezones.db"
+TTS_DATABASE = ROOT / "tts.db"
+ROOMS_DATABASE = ROOT / "voice_rooms.db"
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
@@ -24,4 +26,6 @@ EXTENSIONS = (
     "commands.utility.snipe",
     "commands.utility.timezone",
     "commands.utility.translate",
+    "commands.voice.rooms",
+    "commands.voice.tts",
 )

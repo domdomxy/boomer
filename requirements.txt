@@ -5,3 +5,4 @@ Pillow>=10.0.0
 yt-dlp[default]
 davey>=0.1.7,<0.2
 tzdata
+edge-tts>=7.2

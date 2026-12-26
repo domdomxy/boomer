@@ -33,6 +33,9 @@ class Music(commands.Cog):
             player = self.players.get(ctx.guild.id)
             if player:
                 return player
+            tts = self.bot.get_cog("TTS")
+            if tts:  # only one voice connection per server, and music takes it over
+                await tts.release(ctx.guild.id)
             if ctx.guild.voice_client:  # leftover from a dropped connection
                 await ctx.guild.voice_client.disconnect(force=True)
             voice = await channel.connect(self_deaf=True)
