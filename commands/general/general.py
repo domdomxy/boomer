@@ -1,13 +1,11 @@
 """Everyday commands: ping, info, server and user."""
-import datetime
-import platform
 from typing import Union
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.config import SUPPORT_INVITE
+from core.config import NOODLECORE_URL, SUPPORT_INVITE
 from core.ui import bot_name, make_embed, reply
 
 from ..catalog import meta
@@ -54,50 +52,28 @@ class General(commands.Cog):
 
     @commands.hybrid_command(name="info", aliases=["about", "botinfo"], **meta("info"))
     async def info(self, ctx):
-        user = self.bot.user
-        guild = ctx.guild
-
-        uptime = datetime.datetime.now(datetime.timezone.utc) - self.bot.launch_time
-        hours, remainder = divmod(uptime.seconds, 3600)
-        minutes, seconds = divmod(remainder, 60)
-
+        name = bot_name(ctx.bot, ctx.guild)
+        prefix = self.bot.prefixes.get(ctx.guild)
         embed = make_embed(
-            ctx, f"{bot_name(ctx.bot, ctx.guild)} | Bot Information",
-            "Moderation, levels, music and utilities for your server.",
+            ctx, f"About {name}",
+            f"Based on Flipsy from the [NoodleCore]({NOODLECORE_URL}) show.\n"
+            "Moderation, tickets, levels, music and more for your server.\n\n"
+            f"Type `{prefix}help` or `/help` to see every command.",
             "brand",
         )
-        embed.set_thumbnail(url=user.display_avatar.url)
-        embed.add_field(
-            name="Bot",
-            value=(
-                f"**Name:** {user.name}\n"
-                f"**ID:** `{user.id}`\n"
-                f"**Created:** <t:{int(user.created_at.timestamp())}:R>\n"
-                f"**Latency:** `{round(self.bot.latency * 1000)} ms`"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="Server",
-            value=(
-                f"**Name:** {guild.name if guild else 'Direct Message'}\n"
-                f"**Members:** {guild.member_count if guild else 'N/A'}\n"
-                f"**Prefix:** `{self.bot.prefixes.get(guild)}`"
-            ),
-            inline=False,
-        )
-        embed.add_field(name="Invite", value=f"[Add {bot_name(ctx.bot, ctx.guild)} to your server]({INVITE_URL})", inline=False)
-        embed.add_field(name="Support", value=f"[Join the support server]({SUPPORT_INVITE})", inline=False)
-        embed.add_field(
-            name="Technical",
-            value=(
-                f"**Library:** discord.py {discord.__version__}\n"
-                f"**Python:** {platform.python_version()}\n"
-                f"**Uptime:** `{uptime.days}d {hours}h {minutes}m {seconds}s`"
-            ),
-            inline=False,
-        )
-        await ctx.send(embed=embed)
+        embed.set_thumbnail(url=self.bot.user.display_avatar.url)
+        embed.add_field(name="Servers", value=f"{len(self.bot.guilds):,}")
+        embed.add_field(name="Commands", value=str(sum(not command.hidden for command in self.bot.commands)))
+        embed.add_field(name="Prefix", value=f"`{prefix}`")
+        embed.add_field(name="Online since", value=discord.utils.format_dt(self.bot.launch_time, "R"))
+        embed.add_field(name="Latency", value=f"{round(self.bot.latency * 1000)} ms")
+        embed.add_field(name="Library", value=f"discord.py {discord.__version__}")
+
+        links = discord.ui.View()
+        for label, url in (("Add to server", INVITE_URL), ("Support server", SUPPORT_INVITE),
+                           ("NoodleCore", NOODLECORE_URL)):
+            links.add_item(discord.ui.Button(label=label, url=url))
+        await ctx.send(embed=embed, view=links)
 
     @commands.hybrid_command(name="server", aliases=["serverinfo"], **meta("server"))
     @commands.guild_only()

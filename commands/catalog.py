@@ -4,7 +4,7 @@ The same description is shown by slash commands, prefix commands and help.
 """
 
 # Categories, in the order the help menu shows them.
-CATEGORIES = ("moderation", "utility", "levels", "music", "voice", "tickets", "general")
+CATEGORIES = ("moderation", "utility", "economy", "levels", "music", "voice", "tickets", "general")
 
 
 def _entry(category, description, usage="", permissions="Everyone", examples=(), aliases=()):
@@ -80,6 +80,11 @@ COMMANDS = {
     "prefix": _entry("utility", "Show or change the prefix used for text commands.",
                      "[set <new_prefix>]", "Everyone to view; Administrator to change",
                      ["{prefix}prefix", "{prefix}prefix set ?"]),
+    "poll": _entry("utility", "Create a poll. Answers are separated with |, or leave them out for Yes and No.",
+                   "[duration] [single|multi] <question | answers>", "Send Polls",
+                   ["{prefix}poll Pizza tonight?", "{prefix}poll 2d multi Which days? | Friday | Saturday"]),
+    "endpoll": _entry("utility", "End one of the bot's polls early.",
+                      "[message link] (or reply to the poll)", "Manage Messages", ["{prefix}endpoll"]),
     "translate": _entry("utility", "Translate text or a replied message. The source language is detected.",
                         "[language | from>to] [text]", "Everyone",
                         ["{prefix}tr fr Good morning", "{prefix}tr Bonjour tout le monde",
@@ -137,6 +142,22 @@ COMMANDS = {
         examples=["{prefix}giveaway reroll 123456789012345678"]),
     "giveaway cancel": _entry("utility", "Delete a running giveaway without drawing winners.",
         usage="<message ID|link>", permissions="Staff", examples=["{prefix}giveaway cancel 123456789012345678"]),
+    "daily": _entry("economy", "Claim your daily noodles. Claim every day to build a streak.",
+        usage="", examples=["{prefix}daily"]),
+    "cook": _entry("economy", "Cook a dish for noodles (30 minute cooldown).",
+        usage="", examples=["{prefix}cook"]),
+    "balance": _entry("economy", "See a member's noodles, streak and upgrades.",
+        usage="[@member]", examples=["{prefix}balance"]),
+    "recipes": _entry("economy", "Open your recipe book.",
+        usage="", examples=["{prefix}recipes"]),
+    "shop": _entry("economy", "See the stall upgrades you can buy.",
+        usage="", examples=["{prefix}shop"]),
+    "buy": _entry("economy", "Buy a stall upgrade.",
+        usage="<pot|stove|chopsticks>", examples=["{prefix}buy pot"]),
+    "give": _entry("economy", "Give some of your noodles to someone.",
+        usage="<@member> <amount>", examples=["{prefix}give @member 100"]),
+    "rich": _entry("economy", "See who has the most noodles.",
+        usage="", examples=["{prefix}rich"]),
     # Levels
     "rank": _entry("levels", "Show the level, XP and server rank of you or another member.",
                    "[@member]", examples=["{prefix}rank", "{prefix}rank @member"]),

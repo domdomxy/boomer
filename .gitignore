@@ -21,3 +21,5 @@ tickets.db
 # Blacklisted users and servers
 blacklist.db
 giveaways.db
+# Noodle economy
+economy.db

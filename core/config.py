@@ -13,11 +13,15 @@ BLACKLIST_DATABASE = ROOT / "blacklist.db"
 SUPPORT_INVITE = "https://discord.gg/S5FfT9NPe5"  # shown in info and blacklist notices
 TAGS_DATABASE = ROOT / "tags.db"
 GIVEAWAYS_DATABASE = ROOT / "giveaways.db"
+NOODLECORE_URL = "https://noodlecore.net/"
+ECONOMY_DATABASE = ROOT / "economy.db"
+COIN = "<:coin:1586467132043034774>"  # the face of the noodle coin
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
     "core.errors",
     "commands.activity.server",
+    "commands.economy.economy",
     "commands.general.general",
     "commands.general.help",
     "commands.general.welcome",
@@ -33,6 +37,7 @@ EXTENSIONS = (
     "commands.tickets.tickets",
     "commands.utility.blacklist",
     "commands.utility.giveaway",
+    "commands.utility.polls",
     "commands.utility.prefix",
     "commands.utility.servers",
     "commands.utility.snipe",
