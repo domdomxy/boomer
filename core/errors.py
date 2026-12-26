@@ -57,6 +57,10 @@ def _describe(ctx, error):
                 f"**How to use it:** `{_usage(ctx)}`\n"
                 f"Use `{prefix}help` for more information.",
                 "warning")
+    if isinstance(error, commands.MemberNotFound):
+        return ("Member not found",
+                "I couldn't find that member. Pick them from the list Discord shows when you type `@`.",
+                "warning")
     if isinstance(error, (commands.BadArgument, commands.BadUnionArgument,
                           commands.BadLiteralArgument, app_commands.TransformerError)):
         return ("Invalid information",

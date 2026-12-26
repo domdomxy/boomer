@@ -14,7 +14,7 @@ COLORS = {
     "ban": RED, "softban": RED, "unban": GREEN, "kick": ORANGE, "timeout": ORANGE,
     "untimeout": GREEN, "mute": ORANGE, "unmute": GREEN, "role": BLUE, "restore": BLUE,
     "clear": GREY, "lock": YELLOW, "unlock": GREEN, "cooldown": GREY,
-    "blacklist": RED, "unblacklist": GREEN, "antiraid": BLUE, "lockdown": RED,
+    "blacklist": RED, "unblacklist": GREEN, "antiraid": BLUE, "antispam": ORANGE, "lockdown": RED,
 }
 WITH_REASON = frozenset({"ban", "softban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",
                          "blacklist"})

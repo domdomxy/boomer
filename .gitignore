@@ -20,3 +20,4 @@ voice_rooms.db
 tickets.db
 # Blacklisted users and servers
 blacklist.db
+giveaways.db

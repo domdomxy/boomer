@@ -13,7 +13,7 @@ from ..catalog import meta
 from .log_embeds import build_log
 
 KINDS = ("ban", "softban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",
-         "role", "restore", "clear", "lock", "unlock", "cooldown", "blacklist", "unblacklist", "antiraid", "lockdown")
+         "role", "restore", "clear", "lock", "unlock", "cooldown", "blacklist", "unblacklist", "antiraid", "antispam", "lockdown")
 Kind = Literal[("all",) + KINDS]
 # Punishments go to "public" channels; every other kind goes to "private" ones.
 PUBLIC_KINDS = frozenset({"ban", "softban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",

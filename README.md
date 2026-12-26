@@ -101,6 +101,16 @@ City lookup uses the free [Open-Meteo geocoding API](https://open-meteo.com/en/d
 
 `!snipe` shows the last message deleted in the channel, for up to 10 minutes. `!snipe list` pages through the last 25 with Back / Next buttons, and `!snipe clear` (Manage Messages) forgets them. Deleted messages are kept in memory only. Bot messages, bulk deletes such as `!clear`, and messages sent before the bot started are not captured.
 
+## Giveaways
+
+Staff (**Manage Server**, **Manage Messages** or **Timeout Members**) run giveaways. Members join with the **Enter** button, and the host is whoever starts it.
+
+- `!giveaway start 1d 1 Discord Nitro donor: @member message: Good luck!` - duration, winners, prize, then any options. `channel:`, `role:` (needed to enter) and `image:` also work. The donor message is sent in its own embed.
+- `!giveaway` lists running giveaways.
+- `!giveaway end <ID|link>`, `!giveaway reroll <ID|link> [winners]`, `!giveaway cancel <ID|link>`
+
+Giveaways are saved in `giveaways.db`. One that ran out while the bot was off is drawn at the next start.
+
 ## Tags and triggers
 
 Tags are saved messages. Anyone can send one with `!tag <name>`; managing them needs **Manage Messages**.
@@ -173,12 +183,12 @@ Text goes to Google's free translation endpoint (unofficial), or to MyMemory if 
 
 ## Turning commands off
 
-Members with **Manage Server** can switch off a command or a whole category.
+Staff (**Manage Server**, **Manage Messages** or **Timeout Members**) can switch a command or a whole category on and off.
 
 - `!command disable music` - off in the whole server.
 - `!command enable music #music` - then allow it in one channel.
 - `!command disable rank #general` - off in one channel.
-- `!command` lists the rules, and `!command reset` removes them all. Quote two-word names: `"ticket open"`.
+- `!command list [#channel]` shows every command and whether it is enabled. `!command reset` removes all rules and needs **Manage Server**. Quote two-word names: `"ticket open"`.
 
 Channel rules beat server rules, and threads follow their parent channel. `help`, `command`, `prefix`, `blacklist` and `servers` can't be turned off. Buttons already posted (ticket panels, menus) keep working.
 
@@ -196,6 +206,17 @@ Bot blacklist changes are public logs, posted only in the support server (found 
 ## Tests
 
 Run `python -m unittest discover tests`.
+
+## Anti-spam
+
+`!antispam on` watches for floods (5 messages in 5 seconds), the same message 4 times in 30 seconds, and 6 or more mentions in one message. It deletes the spam, times the sender out for 5 minutes and logs it. Members with **Manage Messages** are ignored.
+
+- `!antispam` shows the settings and `!antispam off` stops it.
+- `!antispam limit 6 5` changes the flood limit.
+- `!antispam timeout 10m` changes the timeout.
+- `!antispam ignore #channel` or `@role` adds an exception; run it again to remove it.
+
+Managing it needs **Manage Server**. The bot needs **Manage Messages** and **Timeout Members**.
 
 ## Anti-raid and lockdown
 

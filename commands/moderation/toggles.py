@@ -6,15 +6,37 @@ from discord import app_commands
 from discord.ext import commands
 
 from core.gates import PROTECTED, SERVER, GateStore, command_keys, is_enabled
-from core.ui import reply
+from core.ui import make_embed, reply
 
 from ..catalog import CATEGORIES, meta
+from .lockdown import is_staff
 
 Channel = Union[discord.TextChannel, discord.VoiceChannel, discord.StageChannel, discord.ForumChannel]
 
 
 class CommandOff(commands.CheckFailure):
     """The command is switched off where it was used."""
+
+
+def staff_only():
+    """Manage Server, Manage Messages or Timeout Members (administrators have all three)."""
+    def check(ctx):
+        permissions = ctx.author.guild_permissions
+        if permissions.manage_guild or is_staff(permissions):
+            return True
+        raise commands.MissingPermissions(["manage_messages"])
+    return commands.check(check)
+
+
+def chunks(names, limit=1000):
+    """Names as inline code, split so that each piece fits in one embed field."""
+    pieces = [""]
+    for name in names:
+        word = f"`{name}` "
+        if len(pieces[-1]) + len(word) > limit:
+            pieces.append("")
+        pieces[-1] += word
+    return [piece.strip() for piece in pieces]
 
 
 class Toggles(commands.Cog):
@@ -73,42 +95,85 @@ class Toggles(commands.Cog):
         if not self.store.set(ctx.guild.id, channel_id, keys, covered, enabled):
             await reply(ctx, "Nothing to change", f"{label} is already {state} in {where}.", "warning")
             return
-        note = ""
+        embed = make_embed(ctx, "Command enabled" if enabled else "Command disabled",
+                           None, "success" if enabled else "error")
+        embed.add_field(name="Target", value=label)
+        embed.add_field(name="Where", value=channel.mention if channel else "Whole server")
+        embed.add_field(name="Changed by", value=ctx.author.mention)
         if channel is None:
             own = {keys[0], *covered}
             others = sorted({f"<#{c}>" for (c, key), on in self.store.rules(ctx.guild.id).items()
                              if c != SERVER and key in own and on != enabled})
             if others:
-                note = f"\nChannel rules still apply in {', '.join(others[:10])}."
-        await reply(ctx, "Commands updated", f"{label} is now **{state}** in {where}.{note}", "success")
+                embed.add_field(name="Channel rules still apply in", value=", ".join(others[:10]), inline=False)
+        await ctx.send(embed=embed)
 
-    @commands.hybrid_group(name="command", aliases=["cmd"], fallback="list",
-                           invoke_without_command=True, **meta("command"))
-    @app_commands.default_permissions(manage_guild=True)
-    @commands.guild_only()
-    @commands.has_guild_permissions(manage_guild=True)
-    async def command_group(self, ctx):
-        lines = []
+    def overview(self, ctx, channel):
+        """Every command with its state in one channel, grouped by category."""
+        groups = {category: ([], []) for category in CATEGORIES}  # (on, off)
+        for command in sorted(self.bot.walk_commands(), key=lambda c: c.qualified_name):
+            category = command.extras.get("category")
+            if category in groups:
+                on = self.allows(channel, command.qualified_name, category)
+                groups[category][0 if on else 1].append(command.qualified_name)
+
+        total = sum(len(on) + len(off) for on, off in groups.values())
+        disabled = sum(len(off) for _, off in groups.values())
+        embed = make_embed(ctx, "Command control",
+                           f"Status in {channel.mention}\n"
+                           f"**{total - disabled}** enabled  •  **{disabled}** disabled", "brand")
+        for category, (on, off) in groups.items():
+            if not on and not off:
+                continue
+            title = f"{category.title()}  ({len(on)}/{len(on) + len(off)})"
+            for label, names in (("", on), ("**Off:** ", off)):
+                if not names:
+                    continue
+                for piece in chunks(names):
+                    embed.add_field(name=title, value=f"{label}{piece}", inline=False)
+                    title = "\u200b"  # only the first field of a category is headed
+
+        rules = []
         for (channel_id, key), enabled in sorted(self.store.rules(ctx.guild.id).items()):
             kind, name = key.split(":", 1)
-            what = f"**{name}** category" if kind == "cat" else f"`{name}`"
+            what = f"{name} category" if kind == "cat" else name
             where = f"<#{channel_id}>" if channel_id else "whole server"
-            lines.append(f"{'✅' if enabled else '⛔'} {what} in {where}")
-        text = "\n".join(lines) or "Every command is enabled everywhere."
-        if len(text) > 4000:
-            text = text[:4000].rsplit("\n", 1)[0] + "\n…"
-        await reply(ctx, "Command rules", text, "brand")
+            rules.append(f"**{'On' if enabled else 'Off'}:** `{what}` • {where}")
+        if rules:
+            text = "\n".join(rules)
+            if len(text) > 500:
+                text = text[:500].rsplit("\n", 1)[0] + "\n…"
+            embed.add_field(name="Rules", value=text, inline=False)
+        prefix = self.bot.prefixes.get(ctx.guild)
+        embed.add_field(name="\u200b", inline=False,
+                        value=f"`{prefix}command disable <name> [#channel]`\n"
+                              f"`{prefix}command enable <name> [#channel]`")
+        return embed
+
+    @commands.hybrid_group(name="command", aliases=["cmd"], invoke_without_command=True, **meta("command"))
+    @app_commands.default_permissions(manage_messages=True)
+    @commands.guild_only()
+    @staff_only()
+    async def command_group(self, ctx):
+        await ctx.send(embed=self.overview(ctx, ctx.channel))
+
+    @command_group.command(name="list", **meta("command list"))
+    @commands.guild_only()
+    @staff_only()
+    @app_commands.describe(channel="Show the status in this channel (defaults to the current one)")
+    async def command_list(self, ctx, channel: Channel = None):
+        await ctx.send(embed=self.overview(ctx, channel or ctx.channel))
 
     @command_group.command(name="disable", **meta("command disable"))
     @commands.guild_only()
-    @commands.has_guild_permissions(manage_guild=True)
+    @staff_only()
     @app_commands.describe(target="Command or category", channel="Leave empty for the whole server")
     async def command_disable(self, ctx, target: str, channel: Channel = None):
         await self.toggle(ctx, target, channel, False)
 
     @command_group.command(name="enable", **meta("command enable"))
     @commands.guild_only()
-    @commands.has_guild_permissions(manage_guild=True)
+    @staff_only()
     @app_commands.describe(target="Command or category", channel="Leave empty for the whole server")
     async def command_enable(self, ctx, target: str, channel: Channel = None):
         await self.toggle(ctx, target, channel, True)
