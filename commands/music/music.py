@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.ui import reply
+from core.ui import bot_name, reply
 
 from ..catalog import meta
 from .player import MAX_QUEUE, Player
@@ -73,7 +73,7 @@ class Music(commands.Cog):
             return
         permissions = channel.permissions_for(ctx.guild.me)
         if not (permissions.connect and permissions.speak):
-            await reply(ctx, "Boomer needs more permissions",
+            await reply(ctx, f"{bot_name(ctx.bot, ctx.guild)} needs more permissions",
                         f"I need **Connect** and **Speak** in {channel.mention}.", "error")
             return
         if not shutil.which("ffmpeg"):

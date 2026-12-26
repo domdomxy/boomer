@@ -3,7 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .ui import reply
+from .ui import bot_name, reply
 
 
 def _permission_names(permissions):
@@ -46,7 +46,7 @@ def _describe(ctx, error):
                 f"**{_permission_names(error.missing_permissions)}**",
                 "error")
     if isinstance(error, commands.BotMissingPermissions):
-        return ("Boomer needs more permissions",
+        return (f"{bot_name(ctx.bot, ctx.guild)} needs more permissions",
                 "I need the following permission(s) to complete this action:\n"
                 f"**{_permission_names(error.missing_permissions)}**\n\n"
                 "Ask a server administrator to update my role permissions.",
@@ -73,7 +73,7 @@ def _describe(ctx, error):
 
     print(f"Command error in {ctx.command}: {type(error).__name__}: {error}")
     if isinstance(error, discord.Forbidden):
-        description = "Discord blocked this action. Check Boomer's role position and channel/server permissions."
+        description = "Discord blocked this action. Check my role position and channel/server permissions."
     elif isinstance(error, discord.NotFound):
         description = "The requested Discord item could not be found. It may have been deleted."
     elif isinstance(error, discord.HTTPException):

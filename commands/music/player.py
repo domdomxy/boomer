@@ -7,14 +7,16 @@ import discord
 
 from core.ui import build_embed
 
+from .buffer import BufferedSource
 from .source import SongError, close_stream, open_stream
 
 IDLE_TIMEOUT = 180  # seconds with an empty queue before leaving
 MAX_QUEUE = 50
+BUFFER_TIMEOUT = 20  # longest wait for the first seconds of a song
 
 
 def make_source(stream):
-    return discord.FFmpegPCMAudio(stream.stdout, pipe=True, options="-vn")
+    return BufferedSource(discord.FFmpegPCMAudio(stream.stdout, pipe=True, options="-vn"))
 
 
 class Player:
@@ -68,8 +70,11 @@ class Player:
 
         self.skipped = False
         stream = open_stream(track)
+        source = None
         try:
-            self.voice.play(make_source(stream), after=finished)
+            source = make_source(stream)
+            await asyncio.to_thread(source.wait_until_ready, BUFFER_TIMEOUT)
+            self.voice.play(source, after=finished)
             await self.announce(
                 "Now playing",
                 f"{track.link} `{track.length}`\nRequested by {track.requester}")
@@ -83,6 +88,8 @@ class Player:
                     raise SongError(f"yt-dlp exited with code {code}")
         finally:
             close_stream(stream)
+            if source:
+                source.cleanup()
 
     def skip(self):
         """Stop the current song so the loop moves on."""

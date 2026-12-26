@@ -41,8 +41,8 @@ class Members(commands.Cog):
                        f"You cannot {action} a member whose highest role is equal to or higher than yours.",
                        "error")
         elif member.top_role >= ctx.guild.me.top_role:
-            problem = ("Boomer role is too low",
-                       "Move Boomer's role above the target member's highest role.", "error")
+            problem = ("My role is too low",
+                       "Move my role above the target member's highest role.", "error")
         else:
             return True
 

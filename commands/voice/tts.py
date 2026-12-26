@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from core.config import TTS_DATABASE
-from core.ui import reply
+from core.ui import bot_name, reply
 
 from ..catalog import meta
 from .session import Line, Session
@@ -29,7 +29,7 @@ class TextToSpeech(commands.Cog, name="TTS"):
         self.store = SpeechStore(TTS_DATABASE)
         self.sessions = {}  # guild id -> Session
         self.locks = defaultdict(asyncio.Lock)
-        # guild id -> voice channel where someone made Boomer leave; no auto-join until it empties
+        # guild id -> voice channel where someone made the bot leave; no auto-join until it empties
         self.dismissed = {}
 
     async def cog_unload(self):
@@ -107,7 +107,7 @@ class TextToSpeech(commands.Cog, name="TTS"):
                 self.dismissed.pop(ctx.guild.id, None)
                 return session
             elif not (permissions.connect and permissions.speak):
-                problem = ("Boomer needs more permissions",
+                problem = (f"{bot_name(ctx.bot, ctx.guild)} needs more permissions",
                            f"I need **Connect** and **Speak** in {channel.mention}.")
             elif not shutil.which("ffmpeg"):
                 problem = ("FFmpeg is missing", "Install FFmpeg on the computer running the bot.")
@@ -146,7 +146,7 @@ class TextToSpeech(commands.Cog, name="TTS"):
 
     @commands.hybrid_group(name="tts", aliases=["say"], fallback="say", invoke_without_command=True, **meta("tts"))
     @commands.cooldown(1, COOLDOWN, commands.BucketType.user)
-    @app_commands.describe(text="What Boomer should say")
+    @app_commands.describe(text="What to say")
     async def tts(self, ctx, *, text: str = None):
         server = self.store.server(ctx.guild.id)
         if not server.enabled:

@@ -65,7 +65,7 @@ def role_problem(ctx, member, role):
     if role.is_default() or role.managed:
         return "That role is managed by Discord and can't be given or removed."
     if role >= ctx.guild.me.top_role:
-        return f"Move Boomer's role above {role.mention} first."
+        return f"Move my role above {role.mention} first."
     if not is_owner and role >= ctx.author.top_role:
         return "You can only manage roles below your own highest role."
     if not is_owner and member != ctx.author and member.top_role >= ctx.author.top_role:
@@ -183,8 +183,8 @@ class Roles(commands.Cog):
         if role is None:
             role = await ctx.guild.create_role(name=MUTED_ROLE, reason="Needed for mute")
         if role >= ctx.guild.me.top_role:
-            await reply(ctx, "Boomer role is too low",
-                        f"Move Boomer's role above {role.mention}.", "error")
+            await reply(ctx, "My role is too low",
+                        f"Move my role above {role.mention}.", "error")
             return
         if role in member.roles and duration is None:
             await reply(ctx, "Already muted", f"{member.mention} is already muted.", "warning")

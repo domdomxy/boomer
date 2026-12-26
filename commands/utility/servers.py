@@ -1,11 +1,11 @@
-"""Bot owner only: list every server Boomer is in and leave any of them."""
+"""Bot owner only: list every server the bot is in and leave any of them."""
 import asyncio
 import math
 
 import discord
 from discord.ext import commands
 
-from core.ui import build_embed, reply
+from core.ui import bot_name, build_embed, reply
 
 from ..catalog import meta
 
@@ -65,7 +65,7 @@ class ServersView(discord.ui.View):
             return build_embed(
                 self.bot, None, "Leave this server?",
                 f"**{self.selected.name}** ({self.selected.member_count} members)\n"
-                "Boomer will need a new invite to come back.",
+                f"{bot_name(self.bot)} will need a new invite to come back.",
                 "warning",
             )
 
@@ -81,7 +81,7 @@ class ServersView(discord.ui.View):
         if notice:
             header = f"{notice}\n\n{header}"
 
-        embed = build_embed(self.bot, None, "Boomer's Servers", header + "\n\n" + "\n".join(lines), "brand")
+        embed = build_embed(self.bot, None, f"{bot_name(self.bot)}'s Servers", header + "\n\n" + "\n".join(lines), "brand")
         page_count = max(1, math.ceil(len(guilds) / PAGE_SIZE))
         embed.set_footer(text=f"Page {self.page + 1} of {page_count}")
         return embed

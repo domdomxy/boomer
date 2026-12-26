@@ -1,4 +1,4 @@
-"""Consistent embeds for every Boomer message."""
+"""Consistent embeds for every message."""
 import datetime
 
 import discord
@@ -12,6 +12,13 @@ COLORS = {
 }
 
 
+def bot_name(bot, guild=None):
+    """The name members see: the server nickname if set, otherwise the bot's username."""
+    if guild:
+        return guild.me.display_name
+    return bot.user.display_name if bot.user else "Bot"
+
+
 def build_embed(bot, guild, title, description, kind="info"):
     """Build a branded embed. Use this when there is no command context."""
     embed = discord.Embed(
@@ -21,8 +28,9 @@ def build_embed(bot, guild, title, description, kind="info"):
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     if bot.user:
-        embed.set_author(name="Boomer", icon_url=bot.user.display_avatar.url)
-    embed.set_footer(text=f"{guild.name} • Boomer" if guild else "Boomer • Direct Message")
+        avatar = guild.me.display_avatar if guild else bot.user.display_avatar
+        embed.set_author(name=bot_name(bot, guild), icon_url=avatar.url)
+    embed.set_footer(text=f"{guild.name if guild else 'Direct Message'} • {bot_name(bot, guild)}")
     return embed
 
 

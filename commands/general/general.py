@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.ui import make_embed, reply
+from core.ui import bot_name, make_embed, reply
 
 from ..catalog import meta
 
@@ -61,7 +61,7 @@ class General(commands.Cog):
         minutes, seconds = divmod(remainder, 60)
 
         embed = make_embed(
-            ctx, "Boomer | Bot Information",
+            ctx, f"{bot_name(ctx.bot, ctx.guild)} | Bot Information",
             "Moderation, levels, music and utilities for your server.",
             "brand",
         )
@@ -85,7 +85,7 @@ class General(commands.Cog):
             ),
             inline=False,
         )
-        embed.add_field(name="Invite", value=f"[Add Boomer to your server]({INVITE_URL})", inline=False)
+        embed.add_field(name="Invite", value=f"[Add {bot_name(ctx.bot, ctx.guild)} to your server]({INVITE_URL})", inline=False)
         embed.add_field(
             name="Technical",
             value=(
