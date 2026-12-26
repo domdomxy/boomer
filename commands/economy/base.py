@@ -6,6 +6,8 @@ from discord.ext import commands
 from core.quiet import Quiet, ignore
 from core.ui import reply
 
+from . import ranks
+from .kitchen import coins
 from .rules import RULES_VERSION, AgreeView, rules_embed
 from .store import EconomyError, Wallets
 
@@ -33,6 +35,25 @@ class EconomyCog(commands.Cog):
     async def cog_command_error(self, ctx, error):
         if isinstance(getattr(error, "original", error), RulesPending):
             await self.ask_to_agree(ctx)
+
+    def economy_level(self, ctx):
+        return ranks.level_of(self.wallets.wallet(ctx.guild.id, ctx.author.id)["xp"])
+
+    async def cog_before_invoke(self, ctx):
+        if ctx.guild:
+            ctx.economy_level = self.economy_level(ctx)
+
+    async def cog_after_invoke(self, ctx):
+        if ctx.guild:
+            await self.announce_level(ctx, ctx.economy_level)
+
+    async def announce_level(self, ctx, before):
+        level = self.economy_level(ctx)
+        if level > before:
+            bonus = sum(range(before + 1, level + 1)) * ranks.LEVEL_BONUS
+            await reply(ctx, "Economy level up",
+                        f"{ctx.author.mention} reached **economy level {level}** and earned {coins(bonus)}.",
+                        "success")
 
     async def ask_to_agree(self, ctx):
         view = AgreeView(self.wallets, ctx.author.id)

@@ -1,12 +1,17 @@
-"""Wallets, saved per server. Each action is one transaction, so nothing can be claimed twice."""
+"""Wallets, shared by every server. Each action is one transaction, so nothing can be claimed twice.
+
+Methods still accept the server ID the command came from, but it doesn't change the data.
+"""
 import json
 import random
 import sqlite3
 from contextlib import closing
 
 from core.config import ECONOMY_DATABASE
+from core.shared import GLOBAL, back_up
 
-from . import games, kitchen
+from . import games, kitchen, ranks
+from .merge import merge_wallets
 
 
 # Names typed in the trade command, mapped to the stored trophy names.
@@ -29,12 +34,33 @@ class Wallets:
                        "balance INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (guild_id, user_id))")
             db.execute("CREATE TABLE IF NOT EXISTS agreements (guild_id INTEGER, user_id INTEGER, "
                        "version INTEGER NOT NULL, PRIMARY KEY (guild_id, user_id))")
+            self._merge_servers(db)
+
+    def _merge_servers(self, db):
+        """One-time move from per-server wallets."""
+        old = "SELECT 1 FROM {} WHERE guild_id != ? LIMIT 1"
+        if not any(db.execute(old.format(table), (GLOBAL,)).fetchone() for table in ("wallets", "agreements")):
+            return
+        back_up(db, self.path)
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            for user_id, in db.execute("SELECT DISTINCT user_id FROM wallets").fetchall():
+                guilds = db.execute("SELECT guild_id FROM wallets WHERE user_id = ?", (user_id,)).fetchall()
+                merged = merge_wallets([self._load(db, guild_id, user_id) for guild_id, in guilds])
+                db.execute("DELETE FROM wallets WHERE user_id = ?", (user_id,))
+                self._write(db, GLOBAL, user_id, merged)
+            db.execute("INSERT OR REPLACE INTO agreements SELECT ?, user_id, MAX(version) "
+                       "FROM agreements GROUP BY user_id", (GLOBAL,))
+            db.execute("DELETE FROM agreements WHERE guild_id != ?", (GLOBAL,))
 
     def _read(self, db, guild_id, user_id):
+        return self._load(db, GLOBAL, user_id)
+
+    def _load(self, db, guild_id, user_id):
         row = db.execute("SELECT balance, data FROM wallets WHERE guild_id = ? AND user_id = ?",
                          (guild_id, user_id)).fetchone()
         wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "delivered_at": 0, "goal_day": 0, "goal_count": 0, "weapon": "slingshot",
-                  "weapons": ["slingshot"], "trophies": {}, "hunted_at": 0, "uses": {}, "dishes": [], "upgrades": {}}
+                  "weapons": ["slingshot"], "trophies": {}, "hunted_at": 0, "uses": {}, "dishes": [], "upgrades": {}, "xp": 0}
         if row:
             wallet.update(json.loads(row[1]), balance=row[0])
         return wallet
@@ -42,7 +68,7 @@ class Wallets:
     def _write(self, db, guild_id, user_id, wallet):
         data = {key: value for key, value in wallet.items() if key != "balance"}
         db.execute("INSERT OR REPLACE INTO wallets VALUES (?, ?, ?, ?)",
-                   (guild_id, user_id, wallet["balance"], json.dumps(data)))
+                   (GLOBAL, user_id, wallet["balance"], json.dumps(data)))
 
     def _change(self, guild_id, user_id, action):
         with closing(sqlite3.connect(self.path)) as db:
@@ -65,6 +91,7 @@ class Wallets:
             wallet["streak"], reward = kitchen.daily_reward(wallet["daily_at"], wallet["streak"], now)
             wallet["daily_at"] = now
             wallet["balance"] += reward
+            ranks.gain(wallet, ranks.DAILY_XP)
             return reward, wallet["streak"], wallet["balance"]
         return self._change(guild_id, user_id, action)
 
@@ -87,6 +114,7 @@ class Wallets:
             goal = kitchen.GOAL_BONUS if count == kitchen.GOAL_COOKS else 0
             wallet["balance"] += goal
             wallet["balance"] += pay + bonus
+            ranks.gain(wallet, ranks.COOK_XP)
             return dict(dish=dish, rarity=rarity, pay=pay, bonus=bonus, new=new,
                         found=len(wallet["dishes"]), goal=goal, balance=wallet["balance"],
                         next=now + kitchen.cook_wait(wallet["upgrades"]))
@@ -100,6 +128,7 @@ class Wallets:
             pay = rng.randint(*kitchen.DELIVER_PAY)
             wallet["delivered_at"] = now
             wallet["balance"] += pay
+            ranks.gain(wallet, ranks.DELIVER_XP)
             return pay, wallet["balance"]
         return self._change(guild_id, user_id, action)
 
@@ -152,6 +181,7 @@ class Wallets:
         def action(db, wallet):
             wallet["trophies"][animal] = wallet["trophies"].get(animal, 0) + 1
             wallet["balance"] += pay
+            ranks.gain(wallet, ranks.HUNT_XP)
         self._change(guild_id, user_id, action)
 
     def _trade_problem(self, seller, buyer, item, amount):
@@ -234,11 +264,11 @@ class Wallets:
 
     def has_agreed(self, guild_id, user_id, version):
         rows = self._run("SELECT version FROM agreements WHERE guild_id = ? AND user_id = ?",
-                         guild_id, user_id)
+                         GLOBAL, user_id)
         return bool(rows) and rows[0][0] >= version
 
     def agree(self, guild_id, user_id, version):
-        self._run("INSERT OR REPLACE INTO agreements VALUES (?, ?, ?)", guild_id, user_id, version)
+        self._run("INSERT OR REPLACE INTO agreements VALUES (?, ?, ?)", GLOBAL, user_id, version)
 
     def place(self, guild_id, user_id):
         """Position on the richest list, or None without any coins."""
@@ -246,7 +276,7 @@ class Wallets:
         if balance <= 0:
             return None
         return self._run("SELECT COUNT(*) + 1 FROM wallets WHERE guild_id = ? AND balance > ?",
-                         guild_id, balance)[0][0]
+                         GLOBAL, balance)[0][0]
 
     def pay(self, guild_id, user_id, amount):
         """Take coins, or give them back with a negative amount."""
@@ -257,7 +287,12 @@ class Wallets:
             return wallet["balance"]
         return self._change(guild_id, user_id, action)
 
+    def top_xp(self, limit=10):
+        """(user_id, economy XP), highest first."""
+        return self._run("SELECT user_id, json_extract(data, '$.xp') AS xp FROM wallets "
+                         "WHERE guild_id = ? AND xp > 0 ORDER BY xp DESC, user_id LIMIT ?", GLOBAL, limit)
+
     def richest(self, guild_id, limit=10):
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute("SELECT user_id, balance FROM wallets WHERE guild_id = ? AND balance > 0 "
-                              "ORDER BY balance DESC LIMIT ?", (guild_id, limit)).fetchall()
+                              "ORDER BY balance DESC LIMIT ?", (GLOBAL, limit)).fetchall()

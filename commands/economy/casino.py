@@ -21,7 +21,7 @@ class BlackjackView(discord.ui.View):
     def settle(self):
         """Pay once, before any await."""
         self.stop()
-        self.cog.playing.discard((self.ctx.guild.id, self.ctx.author.id))
+        self.cog.playing.discard(self.ctx.author.id)
         text, payout = self.game.settle()
         balance = self.cog.wallets.adjust(self.ctx.guild.id, self.ctx.author.id, payout)
         self.result = f"**{text}** Returned {coins(payout)}, balance {coins(balance)}."
@@ -99,7 +99,7 @@ class Casino(EconomyCog):
     @commands.guild_only()
     @app_commands.describe(bet="How many noodles to bet")
     async def blackjack(self, ctx, bet: int):
-        key = (ctx.guild.id, ctx.author.id)
+        key = ctx.author.id
         if key in self.playing:
             await reply(ctx, "Blackjack", "Finish your current hand first.", "warning")
             return

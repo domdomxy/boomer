@@ -9,6 +9,7 @@ from core.ui import make_embed, reply
 
 from ..catalog import meta
 from .base import EconomyCog
+from .confirm import confirm
 from .kitchen import coins
 from .rules import RULES_VERSION
 from .store import EconomyError
@@ -82,6 +83,9 @@ class Trading(EconomyCog):
             self.wallets.check_trade(ctx.guild.id, ctx.author.id, member.id, item, amount)
         except EconomyError as error:
             await reply(ctx, "Trade", str(error), "warning")
+            return
+        if not await confirm(ctx, "Confirm your offer",
+                             f"Offer **{amount} {item}** to {member.mention} for {coins(price)}?"):
             return
         view = TradeView(self, ctx, member, item, price, amount)
         left = self.wallets.wallet(ctx.guild.id, ctx.author.id)["uses"].get(item)

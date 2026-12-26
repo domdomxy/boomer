@@ -9,11 +9,14 @@ from discord.ext import commands
 from core.ui import make_embed, reply
 
 from ..catalog import meta
-from ..levels.progression import calculate_level, progress_for
-from . import kitchen
-from .games import HUNT_WAIT
+from . import kitchen, ranks
 from .kitchen import coins
 from .base import EconomyCog
+from .confirm import confirm
+from .profile import open_profile
+from .shop import ShopView, offers, purchase
+from .tabs import send_tabs
+from .store import EconomyError
 from .rules import RULES_VERSION, rules_embed
 
 
@@ -65,7 +68,7 @@ class Economy(EconomyCog):
         place = self.wallets.place(ctx.guild.id, member.id)
         await reply(ctx, f"{member.display_name}'s stall",
                     f"**Balance:** {coins(wallet['balance'])}\n"
-                    f"**Server rank:** {f'#{place}' if place else 'Unranked'}\n"
+                    f"**Global rank:** {f'#{place}' if place else 'Unranked'}\n"
                     f"**Daily streak:** {wallet['streak']}\n"
                     f"**Recipes:** {len(wallet['dishes'])}/{len(kitchen.DISHES)}\n"
                     f"**Upgrades:** {upgrades}", "brand")
@@ -74,63 +77,44 @@ class Economy(EconomyCog):
     @commands.guild_only()
     @app_commands.describe(member="Whose profile (yours if empty)")
     async def profile(self, ctx, member: discord.Member = None):
-        member = member or ctx.author
-        wallet = self.wallets.wallet(ctx.guild.id, member.id)
-        place = self.wallets.place(ctx.guild.id, member.id)
-        embed = make_embed(ctx, f"{member.display_name}'s profile", None, "brand")
-        embed.set_thumbnail(url=member.display_avatar.url)
-
-        levels = self.bot.get_cog("Levels")
-        if levels:
-            xp = levels.store.total_xp(ctx.guild.id, member.id)
-            level = calculate_level(xp)
-            current, needed = progress_for(xp, level)
-            embed.add_field(name="Level", value=f"**{level}** ({current:,}/{needed:,} XP)")
-        embed.add_field(name="Balance", value=coins(wallet["balance"]))
-        embed.add_field(name="Rich rank", value=f"#{place}" if place else "Unranked")
-        embed.add_field(name="Daily streak", value=f"{wallet['streak']} day(s)")
-        embed.add_field(name="Recipes", value=f"{len(wallet['dishes'])}/{len(kitchen.DISHES)}")
-        left = wallet["uses"].get(wallet["weapon"])
-        embed.add_field(name="Weapon", value=wallet["weapon"].title() + (f" ({left} hunts left)" if left else ""))
-        upgrades = ", ".join(f"{kitchen.UPGRADES[key][0]} {level}" for key, level in wallet["upgrades"].items())
-        embed.add_field(name="Upgrades", value=upgrades or "None yet", inline=False)
-        trophies = ", ".join(f"{name} {count}" for name, count in wallet["trophies"].items())
-        embed.add_field(name="Trophies", value=trophies or "None yet", inline=False)
-        await ctx.send(embed=embed)
+        await open_profile(ctx, self.wallets, member or ctx.author)
 
     @commands.hybrid_command(name="recipes", aliases=["book"], **meta("recipes"))
     @commands.guild_only()
     async def recipes(self, ctx):
-        found = self.wallets.wallet(ctx.guild.id, ctx.author.id)["dishes"]
-        lines = []
-        for rarity in kitchen.RARITIES:
-            dishes = [name if name in found else "???"
-                      for name, kind in kitchen.DISHES.items() if kind == rarity]
-            lines.append(f"**{rarity}:** {', '.join(dishes)}")
-        lines.append(f"\nFill the book for a {coins(kitchen.BOOK_BONUS)} bonus.")
-        await reply(ctx, f"Recipe book ({len(found)}/{len(kitchen.DISHES)})", "\n".join(lines), "brand")
+        await open_profile(ctx, self.wallets, ctx.author, "kitchen")
 
     @commands.hybrid_command(name="shop", **meta("shop"))
     @commands.guild_only()
-    async def shop(self, ctx):
-        owned = self.wallets.wallet(ctx.guild.id, ctx.author.id)["upgrades"]
-        lines = []
-        for key, (name, effect, prices) in kitchen.UPGRADES.items():
-            level = owned.get(key, 0)
-            price = coins(prices[level]) if level < len(prices) else "maxed"
-            lines.append(f"**{name}** (`{key}`) level {level}/{len(prices)}\n{effect}, {price}")
-        lines.append(f"\nBuy with `{self.bot.prefixes.get(ctx.guild)}buy <item>`.")
-        await reply(ctx, "Stall upgrades", "\n".join(lines), "brand")
+    @app_commands.describe(category="Which shelf to open")
+    async def shop(self, ctx, category: Literal["weapons", "kitchen"] = "weapons"):
+        view = ShopView(self.bot, self.wallets, ctx.guild, ctx.author.id, category)
+        view.message = await ctx.send(embed=view.embed(), view=view)
 
     @commands.hybrid_command(name="buy", **meta("buy"))
     @commands.guild_only()
-    @app_commands.describe(item="Upgrade to buy")
-    async def buy(self, ctx, item: Literal["pot", "stove", "chopsticks"]):
-        result = await self.attempt(ctx, self.wallets.buy, ctx.author.id, item)
-        if result:
-            name, level, balance = result
-            await reply(ctx, "Upgraded", f"{name} is now level {level}. You have {coins(balance)} left.",
-                        "success")
+    @app_commands.describe(item="Weapon or kitchen tool to buy")
+    async def buy(self, ctx, item: Literal["bow", "shotgun", "rifle", "pot", "stove", "chopsticks"]):
+        category = "kitchen" if item in kitchen.UPGRADES else "weapons"
+        if category == "weapons" and item in self.wallets.wallet(ctx.guild.id, ctx.author.id)["weapons"]:
+            await reply(ctx, "Already yours", f"Use `{self.bot.prefixes.get(ctx.guild)}arm {item}` to equip it.",
+                        "warning")
+            return
+        offer = offers(self.wallets.wallet(ctx.guild.id, ctx.author.id), category)[item]
+        name = offer.name
+        if offer.action == "buy" and not await confirm(
+                ctx, "Confirm purchase", f"Buy **{name}** for {coins(offer.price)}?"):
+            return
+        if offers(self.wallets.wallet(ctx.guild.id, ctx.author.id), category)[item] != offer:
+            await reply(ctx, "Noodles", "Your stall changed, so run the command again.", "warning")
+            return
+        try:
+            purchase(self.wallets, ctx.guild.id, ctx.author.id, category, item)
+        except EconomyError as error:
+            await reply(ctx, "Noodles", str(error), "warning")
+            return
+        balance = self.wallets.wallet(ctx.guild.id, ctx.author.id)["balance"]
+        await reply(ctx, "Bought", f"{name} is yours. You have {coins(balance)} left.", "success")
 
     @commands.hybrid_command(name="give", **meta("give"))
     @commands.guild_only()
@@ -142,6 +126,13 @@ class Economy(EconomyCog):
         if not self.wallets.has_agreed(ctx.guild.id, member.id, RULES_VERSION):
             await reply(ctx, "Noodles", f"{member.mention} hasn't agreed to the economy rules yet.", "warning")
             return
+        have = self.wallets.wallet(ctx.guild.id, ctx.author.id)["balance"]
+        if amount > have:
+            await reply(ctx, "Noodles", f"You only have {coins(have)}.", "warning")
+            return
+        if not await confirm(ctx, "Confirm gift", f"Give {coins(amount)} to {member.mention}?\n"
+                                                  f"You'll have {coins(have - amount)} left."):
+            return
         balance = await self.attempt(ctx, self.wallets.give, ctx.author.id, member.id, amount)
         if balance is not None:
             await reply(ctx, "Noodles shared",
@@ -150,29 +141,26 @@ class Economy(EconomyCog):
     @commands.hybrid_command(name="rich", aliases=["richest"], **meta("rich"))
     @commands.guild_only()
     async def rich(self, ctx):
-        rows = self.wallets.richest(ctx.guild.id)
-        lines = [f"**{place}.** <@{user}>: {coins(balance)}" for place, (user, balance) in enumerate(rows, 1)]
-        mine = self.wallets.place(ctx.guild.id, ctx.author.id)
-        if mine and mine > len(rows):
-            lines.append(f"\nYou are **#{mine}**.")
-        await reply(ctx, "Richest stalls", "\n".join(lines) or "No noodles yet.", "brand")
+        def render(key):
+            if key == "coins":
+                rows = self.wallets.richest(ctx.guild.id)
+                lines = [f"**{place}.** <@{user}>: {coins(balance)}" for place, (user, balance) in enumerate(rows, 1)]
+                mine = self.wallets.place(ctx.guild.id, ctx.author.id)
+                if mine and mine > len(rows):
+                    lines.append(f"\nYou are **#{mine}**.")
+                return make_embed(ctx, "Richest stalls", "\n".join(lines) or "No noodles yet.", "brand")
+            rows = self.wallets.top_xp()
+            lines = [f"**{place}.** <@{user}>: level {ranks.level_of(xp)} ({xp:,} XP)"
+                     for place, (user, xp) in enumerate(rows, 1)]
+            return make_embed(ctx, "Top economy levels", "\n".join(lines) or "No one has worked yet.", "brand")
+
+        tabs = {"coins": ("Richest", "Most noodles"), "level": ("Economy level", "Most work done")}
+        await send_tabs(ctx, tabs, render, "coins")
 
     @commands.hybrid_command(name="cooldowns", aliases=["cd"], **meta("cooldowns"))
     @commands.guild_only()
     async def cooldowns(self, ctx):
-        wallet = self.wallets.wallet(ctx.guild.id, ctx.author.id)
-        now = time.time()
-
-        def state(ready):
-            return "ready now" if now >= ready else f"<t:{int(ready) + 1}:R>"
-
-        await reply(ctx, "Cooldowns",
-                    f"**Daily:** {state(wallet['daily_at'] + kitchen.DAILY_WAIT)}\n"
-                    f"**Cook:** {state(wallet['cooked_at'] + kitchen.cook_wait(wallet['upgrades']))}\n"
-                    f"**Deliver:** {state(wallet['delivered_at'] + kitchen.DELIVER_WAIT)}\n"
-                    f"**Hunt:** {state(wallet['hunted_at'] + HUNT_WAIT)}\n"
-                    f"**Daily goal:** {min(kitchen.goal_progress(wallet, now), kitchen.GOAL_COOKS)}"
-                    f"/{kitchen.GOAL_COOKS} dishes cooked", "brand")
+        await open_profile(ctx, self.wallets, ctx.author, "cooldowns")
 
     @commands.hybrid_command(name="deliver", **meta("deliver"))
     @commands.guild_only()
@@ -185,7 +173,7 @@ class Economy(EconomyCog):
 
     @commands.hybrid_command(name="coinflip", aliases=["cf"], **meta("coinflip"))
     @commands.guild_only()
-    @commands.cooldown(1, 5, commands.BucketType.member)
+    @commands.cooldown(1, 5, commands.BucketType.user)
     @app_commands.describe(bet="How many noodles to bet", guess="Heads or tails")
     async def coinflip(self, ctx, bet: int, guess: Literal["heads", "tails"] = "heads"):
         result = await self.attempt(ctx, self.wallets.coinflip, ctx.author.id, bet, guess)
@@ -197,6 +185,12 @@ class Economy(EconomyCog):
     async def change_balance(self, ctx, member, amount, sign):
         if member.bot or not 1 <= amount <= 1_000_000_000:
             await reply(ctx, "Noodles", "Pick a person and an amount from 1 to 1,000,000,000.", "warning")
+            return
+        have = self.wallets.wallet(ctx.guild.id, member.id)["balance"]
+        question = (f"Give {coins(amount)} to {member.mention}?" if sign > 0
+                    else f"Take {coins(min(amount, have))} from {member.mention}?")
+        if not await confirm(ctx, "Confirm balance change",
+                             f"{question}\nTheir balance is {coins(have)}."):
             return
         balance = self.wallets.adjust(ctx.guild.id, member.id, sign * amount)
         action = f"Gave {coins(amount)} to" if sign > 0 else f"Took up to {coins(amount)} from"

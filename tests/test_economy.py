@@ -11,10 +11,10 @@ class EconomyTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.wallets = Wallets(Path(folder.name) / "economy.db")
 
-    def test_agreement_is_per_server_and_version(self):
+    def test_agreement_is_shared_and_versioned(self):
         self.wallets.agree(1, 2, 1)
         self.assertTrue(self.wallets.has_agreed(1, 2, 1))
-        self.assertFalse(self.wallets.has_agreed(9, 2, 1))
+        self.assertTrue(self.wallets.has_agreed(9, 2, 1))
         self.assertFalse(self.wallets.has_agreed(1, 2, 2))
 
     def test_pay_never_goes_negative_and_refunds(self):

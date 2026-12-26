@@ -23,3 +23,8 @@ blacklist.db
 giveaways.db
 # Noodle economy
 economy.db
+
+# Databases hold user data
+*.db
+*.db-wal
+*.db-shm

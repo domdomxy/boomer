@@ -88,16 +88,34 @@ The `rank` and `leaderboard` commands send generated PNG image cards instead of 
 
 Boomer saves roles when it starts, whenever they change and when a member leaves, so it can only restore members it has seen with those roles since this feature was added. Deleted roles, roles managed by integrations, the Muted role and roles ranked too high are skipped.
 
+## Shared economy
+
+Coins, items, upgrades, cooldowns and the rich list are the same in every server. XP, levels, ranks and level rewards stay separate per server.
+
+The first start after updating merges the old per-server wallets (coins and trophies add up; upgrades keep the best) and saves `economy.per-server-backup.db` first.
+
+## Economy level
+
+One global level, separate from each server's chat levels. You earn XP from `!daily` (50), `!cook` (10), `!deliver` (15) and successful hunts (20). Level N starts at `50 x N x (N+1)` XP and pays N x 100 coins. It shows in `!profile`. Change the numbers in `commands/economy/ranks.py`.
+
+## Menus
+
+`!profile` has a menu for Overview, Kitchen, Hunting and (on your own) Cooldowns. `!recipes`, `!armory` and `!cooldowns` open it on that page. `!rich` switches between coins and economy level.
+
+## Confirmations
+
+`!give`, `!gift`, `!take`, `!buy` and `!trade` ask for Confirm or Cancel first (30 seconds). A trade still needs the buyer to press Accept.
+
 ## Noodle economy
 
-Members must agree to the rules (**I agree** button) before using any economy command, once per server. Edit them in `commands/economy/rules.py` and raise `RULES_VERSION` to ask everyone again.
+Members must agree to the rules (**I agree** button) before using any economy command, once in total. Edit them in `commands/economy/rules.py` and raise `RULES_VERSION` to ask everyone again.
 
 - `!daily`, `!cook`, `!cooldowns`, `!balance`, `!rich`, `!recipes`, `!shop`, `!buy`, `!give`
 - `!deliver` (hourly), `!coinflip 100 tails` (up to 5,000 per bet), and a bonus for cooking 5 times in a day.
 - `!gift @member 1000`, `!take @member 1000` - bot owner only.
 - Cooldowns and rewards are at the top of `commands/economy/kitchen.py`. `COOK_WAIT` is set to 10 seconds for testing.
 - `!slots 100`, `!blackjack 100` - casino games, up to 5,000 per bet.
-- `!hunt` - aim with the arrow buttons and shoot. `!armory` lists weapons and trophies, `!arm bow` buys or equips one.
+- `!hunt` - aim with the arrow buttons and shoot. `!armory` lists weapons and trophies, `!arm bow` equips one you own. Buy weapons and kitchen tools in `!shop` (menus) or with `!buy`.
 - `!profile [@member]` - level, noodles, gear and trophies.
 - Bought weapons wear out (bow 10 hunts, shotgun 15, rifle 20). Change `DURABILITY` in `commands/economy/games.py`.
 - Cooldown notices delete themselves when the cooldown ends.

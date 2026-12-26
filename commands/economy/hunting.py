@@ -9,8 +9,9 @@ from discord.ext import commands
 from core.ui import make_embed, reply
 
 from ..catalog import meta
+from .profile import open_profile
 from .base import EconomyCog
-from .games import ANIMALS, DURABILITY, WEAPONS, Hunt
+from .games import Hunt
 from .hunt_art import render
 from .kitchen import coins
 
@@ -44,19 +45,23 @@ class HuntView(discord.ui.View):
 
     def finish(self):
         self.stop()
-        self.cog.hunting.discard((self.ctx.guild.id, self.ctx.author.id))
+        self.cog.hunting.discard(self.ctx.author.id)
 
     async def act(self, interaction, action, *args):
         if self.is_finished():
             return await interaction.response.defer()
         action(*args)
+        before = None
         if self.hunt.state != "playing":
             if self.hunt.pay:  # paid before any await, so it can't be paid twice
+                before = self.cog.economy_level(self.ctx)
                 self.cog.wallets.trophy(self.ctx.guild.id, self.ctx.author.id, self.hunt.animal, self.hunt.pay)
             self.finish()
         embed, file = self.page()
         await interaction.response.edit_message(
             embed=embed, attachments=[file], view=None if self.is_finished() else self)
+        if before is not None:  # after answering, which Discord wants within 3 seconds
+            await self.cog.announce_level(self.ctx, before)
 
     async def on_timeout(self):
         self.finish()
@@ -99,12 +104,12 @@ class HuntView(discord.ui.View):
 class Hunting(EconomyCog):
     def __init__(self, bot):
         super().__init__(bot)
-        self.hunting = set()  # (guild, member) with a hunt on screen
+        self.hunting = set()  # people with a hunt on screen
 
     @commands.hybrid_command(name="hunt", **meta("hunt"))
     @commands.guild_only()
     async def hunt(self, ctx):
-        key = (ctx.guild.id, ctx.author.id)
+        key = ctx.author.id
         if key in self.hunting:
             await reply(ctx, "Hunt", "Finish your current hunt first.", "warning")
             return
@@ -124,32 +129,19 @@ class Hunting(EconomyCog):
     @commands.hybrid_command(name="armory", aliases=["weapons"], **meta("armory"))
     @commands.guild_only()
     async def armory(self, ctx):
-        wallet = self.wallets.wallet(ctx.guild.id, ctx.author.id)
-        lines = []
-        for name, (price, shots, accuracy, spread) in WEAPONS.items():
-            status = ("equipped" if name == wallet["weapon"] else
-                      "owned" if name in wallet["weapons"] else coins(price))
-            reach = ", also reaches the next square" if spread else ""
-            if name not in DURABILITY:
-                reach += ", never breaks"
-            elif name in wallet["weapons"]:
-                reach += f", {wallet['uses'].get(name, DURABILITY[name])} hunts left"
-            else:
-                reach += f", lasts {DURABILITY[name]} hunts"
-            lines.append(f"**{name.title()}**: {shots} shots, {accuracy:.0%} accurate{reach} ({status})")
-        trophies = ", ".join(f"{n} {wallet['trophies'][n]}" for n in ANIMALS if n in wallet["trophies"])
-        lines.append(f"\n**Your trophies:** {trophies or 'none yet'}")
-        lines.append(f"`{self.bot.prefixes.get(ctx.guild)}arm <weapon>` buys or equips one.")
-        await reply(ctx, "Armory", "\n".join(lines), "brand")
+        await open_profile(ctx, self.wallets, ctx.author, "hunting")
 
     @commands.hybrid_command(name="arm", **meta("arm"))
     @commands.guild_only()
-    @app_commands.describe(weapon="Weapon to buy or equip")
+    @app_commands.describe(weapon="Weapon to equip")
     async def arm(self, ctx, weapon: Weapon):
+        if weapon not in self.wallets.wallet(ctx.guild.id, ctx.author.id)["weapons"]:
+            await reply(ctx, "Not yours yet",
+                        f"Buy it in `{self.bot.prefixes.get(ctx.guild)}shop weapons` first.", "warning")
+            return
         price = await self.attempt(ctx, self.wallets.arm, ctx.author.id, weapon)
         if price is not None:
-            cost = f" for {coins(price)}" if price else ""
-            await reply(ctx, "Armory", f"Your {weapon} is equipped{cost}.", "success")
+            await reply(ctx, "Armory", f"Your {weapon} is equipped.", "success")
 
 
 async def setup(bot):
