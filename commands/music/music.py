@@ -105,7 +105,7 @@ class Music(commands.Cog):
             return
         player.channel = ctx.channel
         player.add(track)
-        await reply(ctx, "Added to the queue", f"{track.link} `{track.length}`", "success")
+        await reply(ctx, "Added to the queue", f"Added to the queue: {track.link} `{track.length}`", "success")
 
     @commands.hybrid_command(name="pause", **meta("pause"))
     @commands.guild_only()
@@ -113,11 +113,14 @@ class Music(commands.Cog):
         player = await self.active_player(ctx)
         if not player:
             return
+        if player.voice.is_paused():
+            await reply(ctx, "Already paused", "The music is already paused.", "warning")
+            return
         if not player.voice.is_playing():
             await reply(ctx, "Nothing to pause", "No song is playing right now.", "warning")
             return
         player.voice.pause()
-        await reply(ctx, "Paused", f"Use `{ctx.prefix}resume` to continue.")
+        await reply(ctx, "Paused", f"Paused. Use `{ctx.prefix}resume` to continue.")
 
     @commands.hybrid_command(name="resume", aliases=["unpause"], **meta("resume"))
     @commands.guild_only()
@@ -129,7 +132,7 @@ class Music(commands.Cog):
             await reply(ctx, "Not paused", "There's nothing to resume.", "warning")
             return
         player.voice.resume()
-        await reply(ctx, "Resumed", "Playing again.", "success")
+        await reply(ctx, "Resumed", "Resumed the music.", "success")
 
     @commands.hybrid_command(name="skip", aliases=["s"], **meta("skip"))
     @commands.guild_only()
@@ -138,7 +141,7 @@ class Music(commands.Cog):
         if not player:
             return
         if player.skip():
-            await reply(ctx, "Skipped", "Moving to the next song.", "success")
+            await reply(ctx, "Skipped", "Skipped.", "success")
         else:
             await reply(ctx, "Nothing to skip", "No song is playing yet.", "warning")
 

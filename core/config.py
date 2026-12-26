@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PREFIX_FILE = ROOT / "prefixes.json"
 LEVELS_DATABASE = ROOT / "levels.db"
 MODERATION_DATABASE = ROOT / "moderation.db"
+TIMEZONE_DATABASE = ROOT / "timezones.db"
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
@@ -20,5 +21,7 @@ EXTENSIONS = (
     "commands.music.music",
     "commands.utility.prefix",
     "commands.utility.servers",
+    "commands.utility.snipe",
+    "commands.utility.timezone",
     "commands.utility.translate",
 )

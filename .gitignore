@@ -8,3 +8,5 @@ levels.db-shm
 levels.db-wal
 # Boomer moderation database
 moderation.db
+# Member time zones
+timezones.db

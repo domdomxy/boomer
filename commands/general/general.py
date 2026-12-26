@@ -11,6 +11,9 @@ from core.ui import make_embed, reply
 
 from ..catalog import meta
 
+INVITE_URL = ("https://discord.com/oauth2/authorize?client_id=1586052378145325269"
+              "&permissions=8&integration_type=0&scope=bot")
+
 MAX_ROLES_SHOWN = 20
 
 
@@ -44,7 +47,7 @@ class General(commands.Cog):
 
         await reply(
             ctx, "Pong!",
-            f"Boomer responded successfully.\n\n**Latency:** `{latency} ms`\n**Connection:** {status}",
+            f"Pong! **Latency:** `{latency} ms` ({status})",
             "success",
         )
 
@@ -82,6 +85,7 @@ class General(commands.Cog):
             ),
             inline=False,
         )
+        embed.add_field(name="Invite", value=f"[Add Boomer to your server]({INVITE_URL})", inline=False)
         embed.add_field(
             name="Technical",
             value=(

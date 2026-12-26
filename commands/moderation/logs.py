@@ -11,7 +11,7 @@ from core.ui import build_embed, reply
 from ..catalog import meta
 
 KINDS = ("ban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",
-         "role", "clear", "lock", "unlock", "cooldown")
+         "role", "restore", "clear", "lock", "unlock", "cooldown")
 Kind = Literal[("all",) + KINDS]
 
 
@@ -57,7 +57,14 @@ class ModLog(commands.Cog):
         await reply(ctx, "Moderation log", f"**Channel:** {where}\n**Enabled:** {on}\n**Disabled:** {off}")
 
     async def toggle(self, ctx, kind, enabled):
-        for name in KINDS if kind == "all" else (kind,):
+        names = KINDS if kind == "all" else (kind,)
+        disabled = self.store.disabled_logs(ctx.guild.id)
+        if all((name not in disabled) == enabled for name in names):
+            what = "All logs are" if kind == "all" else f"`{kind}` logs are"
+            await reply(ctx, "Nothing to change",
+                        f"{what} already {'enabled' if enabled else 'disabled'}.", "warning")
+            return
+        for name in names:
             self.store.set_log_enabled(ctx.guild.id, name, enabled)
         what = "All logs" if kind == "all" else f"`{kind}` logs"
         state = "enabled" if enabled else "disabled"
@@ -88,6 +95,9 @@ class ModLog(commands.Cog):
             await reply(ctx, "Can't use that channel",
                         "Pick a text channel where I can view, send messages and embed links.", "warning")
             return
+        if self.store.log_channel(ctx.guild.id) == channel.id:
+            await reply(ctx, "Already set", f"Logs already go to {channel.mention}.", "warning")
+            return
         self.store.set_log_channel(ctx.guild.id, channel.id)
         await reply(ctx, "Log channel set", f"Moderation logs will go to {channel.mention}.", "success")
 
@@ -95,11 +105,14 @@ class ModLog(commands.Cog):
     @commands.guild_only()
     @commands.has_guild_permissions(administrator=True)
     async def modlog_reset(self, ctx):
+        if self.store.log_channel(ctx.guild.id) is None and not self.store.disabled_logs(ctx.guild.id):
+            await reply(ctx, "Nothing to reset", "The moderation log already has its defaults.", "warning")
+            return
         self.store.set_log_channel(ctx.guild.id, None)
         for kind in KINDS:
             self.store.set_log_enabled(ctx.guild.id, kind, True)
         await reply(ctx, "Moderation log reset",
-                    "Logging is off until you set a channel again. All types are enabled.", "success")
+                    "Moderation log reset. Logging is off until you set a channel again.", "success")
 
     @modlog.command(name="enable", **meta("modlog enable"))
     @commands.guild_only()

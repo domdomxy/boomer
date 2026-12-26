@@ -1,7 +1,7 @@
 """Mute and unmute with a Muted role, and give or take any other role."""
 import re
 import time
-from typing import Optional
+from typing import Optional, Union
 
 import discord
 from discord import app_commands
@@ -39,6 +39,14 @@ async def deny_in(channel, role):
         print(f"Could not set up the Muted role in {channel.id}: {error}")
         return False
     return True
+
+
+def role_snapshot(member):
+    """The row to save for a member: only roles that can be given back later."""
+    roles = [role.id for role in member.roles
+             if not role.is_default() and not role.managed
+             and role.name.lower() != MUTED_ROLE.lower()]  # mutes are tracked on their own
+    return member.guild.id, member.id, member.joined_at.timestamp(), roles
 
 
 class Duration(commands.Converter):
@@ -98,9 +106,30 @@ class Roles(commands.Cog):
     async def before_end_mutes(self):
         await self.bot.wait_until_ready()
 
+    # ---- Remember roles for !restore
+
+    def remember(self, *members):
+        self.store.save_roles(
+            [role_snapshot(m) for m in members if not m.bot and m.joined_at is not None])
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        for guild in self.bot.guilds:
+            self.remember(*guild.members)
+
+    @commands.Cog.listener()
+    async def on_guild_join(self, guild):
+        self.remember(*guild.members)
+
+    @commands.Cog.listener()
+    async def on_member_remove(self, member):
+        """Runs for leaves, kicks and bans."""
+        self.remember(member)
+
     @commands.Cog.listener()
     async def on_member_join(self, member):
         """Leaving and rejoining doesn't clear a mute."""
+        self.remember(member)
         role = find_muted_role(member.guild)
         if role and self.store.is_muted(member.guild.id, member.id, time.time()):
             try:
@@ -111,6 +140,8 @@ class Roles(commands.Cog):
     @commands.Cog.listener()
     async def on_member_update(self, before, after):
         """Removing the role by hand also ends the mute."""
+        if before.roles != after.roles:
+            self.remember(after)
         role = find_muted_role(after.guild)
         if role and role in before.roles and role not in after.roles:
             self.store.remove_mute(after.guild.id, after.id)
@@ -143,7 +174,7 @@ class Roles(commands.Cog):
             return
         if member.guild_permissions.administrator:
             await reply(ctx, "Cannot mute this member",
-                        "Administrators can talk even with the Muted role.", "warning")
+                        "Administrators can't be muted.", "warning")
             return
 
         # Setting up every channel can take longer than a slash command allows.
@@ -159,6 +190,7 @@ class Roles(commands.Cog):
             await reply(ctx, "Already muted", f"{member.mention} is already muted.", "warning")
             return
 
+        title = "Mute updated" if role in member.roles else "Member muted"
         failed = [channel for channel in ctx.guild.channels if not await deny_in(channel, role)]
         await member.add_roles(role, reason=audit_reason(ctx, reason))
         until = time.time() + duration if duration else None
@@ -168,7 +200,7 @@ class Roles(commands.Cog):
         if failed:
             details.append(f"**Note:** they can still talk in {len(failed)} channel(s) "
                            "that I don't have access to edit.")
-        await moderation.report(ctx, "Member muted", member, reason, *details)
+        await moderation.report(ctx, title, member, reason, *details)
 
     @mute.autocomplete("duration")
     async def mute_duration_autocomplete(self, interaction, current: str):
@@ -236,6 +268,53 @@ class Roles(commands.Cog):
         else:
             await member.remove_roles(role, reason=reason)
             await announce(ctx, "Role removed", f"Took {role.mention} from {member.mention}.")
+
+    # ---- Restore roles
+
+    @commands.hybrid_command(**meta("restore"))
+    @app_commands.default_permissions(manage_roles=True)
+    @commands.guild_only()
+    @commands.has_guild_permissions(manage_roles=True)
+    @commands.bot_has_guild_permissions(manage_roles=True)
+    @app_commands.describe(member="Member who gets their old roles back")
+    async def restore(self, ctx, member: Union[discord.Member, discord.User]):
+        if not isinstance(member, discord.Member):
+            await reply(ctx, "Not in the server",
+                        f"{member.mention} has to rejoin before I can restore their roles. "
+                        "If they're banned, unban them first.", "warning")
+            return
+
+        saved = self.store.previous_roles(ctx.guild.id, member.id, member.joined_at.timestamp())
+        if not saved:
+            await reply(ctx, "Nothing to restore",
+                        f"I have no saved roles from before {member.mention} last joined.", "warning")
+            return
+
+        missing = [role for role in map(ctx.guild.get_role, saved) if role not in member.roles]
+        deleted = missing.count(None)
+        to_add, blocked = [], []
+        for role in filter(None, missing):
+            (blocked if role_problem(ctx, member, role) else to_add).append(role)
+
+        if not to_add and not blocked and not deleted:
+            await reply(ctx, "Nothing to change",
+                        f"{member.mention} already has all their saved roles.", "warning")
+            return
+
+        lines = [f"**Member:** {member.mention}"]
+        if to_add:
+            await ctx.defer(ephemeral=True)
+            await member.add_roles(*to_add, reason=audit_reason(ctx, "restore command"))
+            lines.append("**Restored:** " + " ".join(role.mention for role in to_add))
+        if blocked:
+            lines.append("**Skipped (ranked too high):** " + " ".join(role.mention for role in blocked))
+        if deleted:
+            lines.append(f"**Skipped:** {deleted} deleted role(s)")
+
+        if to_add:
+            await announce(ctx, "Roles restored", "\n".join(lines))
+        else:
+            await reply(ctx, "No roles restored", "\n".join(lines), "warning")
 
 
 async def setup(bot):

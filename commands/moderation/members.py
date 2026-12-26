@@ -63,6 +63,13 @@ class Members(commands.Cog):
     @app_commands.describe(member="Member to ban", reason="Why they are being banned")
     async def ban(self, ctx, member: Union[discord.Member, discord.User], *, reason: str = NO_REASON):
         if await self.can_act_on(ctx, member, "ban"):
+            try:
+                await ctx.guild.fetch_ban(member)
+            except discord.NotFound:
+                pass
+            else:
+                await reply(ctx, "Already banned", f"{member.mention} is already banned.", "warning")
+                return
             await ctx.guild.ban(member, reason=audit_reason(ctx, reason))
             await self.report(ctx, "Member banned", member, reason)
 
@@ -116,10 +123,11 @@ class Members(commands.Cog):
             )
             return
 
+        title = "Timeout updated" if member.is_timed_out() else "Member timed out"
         length = datetime.timedelta(seconds=seconds)
         await member.timeout(length, reason=audit_reason(ctx, reason))
         expires = int((discord.utils.utcnow() + length).timestamp())
-        await self.report(ctx, "Member timed out", member, reason,
+        await self.report(ctx, title, member, reason,
                           f"**Duration:** {format_duration(seconds)}", f"**Expires:** <t:{expires}:F>")
 
     @timeout_member.autocomplete("duration")

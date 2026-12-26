@@ -1,5 +1,4 @@
 """XP earning, rank and leaderboard commands, and level role rewards."""
-import time
 from typing import Literal
 
 import discord
@@ -15,14 +14,12 @@ from .leaderboard import LeaderboardView
 from .progression import calculate_level, message_xp, normalize, progress_for
 from .storage import LevelStore
 
-XP_COOLDOWN = 60  # seconds
-
 
 class Levels(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.store = LevelStore(LEVELS_DATABASE)
-        self.last_award = {}  # (guild, user) -> (time, normalized message)
+        self.last_text = {}  # (guild, user) -> last rewarded message, normalized
 
     # ---- Earning XP
 
@@ -37,16 +34,15 @@ class Levels(commands.Cog):
         if not self.store.is_enabled(guild_id):
             return
 
-        now = time.monotonic()
+        # No cooldown: every message counts right away, but copy-pasting the same one doesn't.
         text = normalize(message.content)
-        last_time, last_text = self.last_award.get((guild_id, user_id), (-XP_COOLDOWN, None))
-        if now - last_time < XP_COOLDOWN or (text and text == last_text):
+        if text and text == self.last_text.get((guild_id, user_id)):
             return
 
         amount = message_xp(message.content, bool(message.attachments))
         if not amount:
             return
-        self.last_award[(guild_id, user_id)] = (now, text)
+        self.last_text[(guild_id, user_id)] = text
 
         old_level = calculate_level(self.store.total_xp(guild_id, user_id))
         self.store.add_xp(guild_id, user_id, amount)
@@ -131,19 +127,24 @@ class Levels(commands.Cog):
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
     async def levels_enable(self, ctx):
+        if self.store.is_enabled(ctx.guild.id):
+            await reply(ctx, "Already enabled", "The level system is already enabled.", "warning")
+            return
         self.store.set_enabled(ctx.guild.id, True)
         await reply(ctx, "Level System Enabled",
-                    "Members can now earn XP and appear on the leaderboard.", "success")
+                    "Level system enabled.", "success")
 
     @levels.command(name="disable", **meta("levels disable"))
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
     async def levels_disable(self, ctx):
+        if not self.store.is_enabled(ctx.guild.id):
+            await reply(ctx, "Already disabled", "The level system is already disabled.", "warning")
+            return
         self.store.set_enabled(ctx.guild.id, False)
         await reply(
             ctx, "Level System Disabled",
-            "XP collection and level-up announcements are now paused. Existing XP and rewards are saved "
-            "and will remain available when you enable the system again.",
+            "Level system disabled. Existing XP and rewards are saved.",
             "warning",
         )
 
@@ -151,7 +152,7 @@ class Levels(commands.Cog):
     @commands.guild_only()
     async def levels_status(self, ctx):
         status = "enabled" if self.store.is_enabled(ctx.guild.id) else "disabled"
-        await reply(ctx, "Level System Status", f"The system is **{status}**.")
+        await reply(ctx, "Level System Status", f"The level system is **{status}**.")
 
     # ---- Role rewards
 
@@ -173,11 +174,13 @@ class Levels(commands.Cog):
         if not 1 <= level <= 10000:
             await reply(ctx, "Invalid level", "Choose a level between 1 and 10000.", "warning")
             return
-        self.store.add_reward(ctx.guild.id, level, role.id)
+        if not self.store.add_reward(ctx.guild.id, level, role.id):
+            await reply(ctx, "Already added",
+                        f"{role.mention} is already a reward for **Level {level}**.", "warning")
+            return
         await reply(
             ctx, "Level Reward Added",
-            f"Members who reach **Level {level}** will receive {role.mention}.\n"
-            "You can add more than one reward to the same level.",
+            f"Members who reach **Level {level}** will receive {role.mention}.",
             "success",
         )
 

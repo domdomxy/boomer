@@ -8,6 +8,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS log_channels (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS log_disabled (guild_id INTEGER, kind TEXT, PRIMARY KEY (guild_id, kind));
 CREATE TABLE IF NOT EXISTS mutes (guild_id INTEGER, user_id INTEGER, until REAL, PRIMARY KEY (guild_id, user_id));
+CREATE TABLE IF NOT EXISTS member_roles (guild_id INTEGER, user_id INTEGER, joined_at REAL, role_ids TEXT,
+    PRIMARY KEY (guild_id, user_id, joined_at));
 """
 
 
@@ -58,3 +60,21 @@ class ModStore:
 
     def expired_mutes(self, now):
         return self._run("SELECT guild_id, user_id FROM mutes WHERE until <= ?", now)
+
+    # ---- Saved roles, one row per stay in the server so rejoining never overwrites the old ones
+
+    def save_roles(self, rows):
+        """rows: (guild_id, user_id, joined_at, role_ids)."""
+        with closing(sqlite3.connect(self.path)) as db:
+            with db:
+                db.executemany(
+                    "INSERT OR REPLACE INTO member_roles VALUES (?, ?, ?, ?)",
+                    [(guild, user, joined, ",".join(map(str, roles))) for guild, user, joined, roles in rows])
+
+    def previous_roles(self, guild_id, user_id, joined_at):
+        """Role IDs from the latest earlier stay that had any."""
+        rows = self._run(
+            "SELECT role_ids FROM member_roles WHERE guild_id = ? AND user_id = ? AND joined_at < ? "
+            "AND role_ids != '' ORDER BY joined_at DESC LIMIT 1",
+            guild_id, user_id, joined_at)
+        return [int(role_id) for role_id in rows[0][0].split(",")] if rows else []

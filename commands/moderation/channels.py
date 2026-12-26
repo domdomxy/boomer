@@ -65,7 +65,7 @@ class Channels(commands.Cog):
             state = "locked" if original is False else "unlocked"
             await channel.send(embed=build_embed(
                 self.bot, channel.guild, "Temporary channel change expired",
-                f"{channel.mention} has been **{state}** again. Its previous permission setting has been restored.",
+                f"{channel.mention} has been **{state}** again.",
             ))
             await post_log(self.bot, channel.guild, "lock" if original is False else "unlock",
                            "Temporary channel change expired",
@@ -76,6 +76,18 @@ class Channels(commands.Cog):
             if self.restore_tasks.get(channel.id) is asyncio.current_task():
                 del self.restore_tasks[channel.id]
                 self.original_permissions.pop(channel.id, None)
+
+    def already(self, channel, locking, temporary):
+        """Whether the channel is in the requested state, with no timer that would change it."""
+        if channel.id in self.restore_tasks:  # the command replaces the pending timer
+            return False
+        everyone = channel.guild.default_role
+        current = channel.overwrites_for(everyone).send_messages
+        if locking:
+            return current is False
+        if temporary:  # a temporary unlock explicitly allows messages
+            return current is True or (current is None and everyone.permissions.send_messages)
+        return current is not False
 
     async def apply_lock(self, ctx, channel, duration, locking):
         """Shared logic of lock and unlock."""
@@ -88,6 +100,10 @@ class Channels(commands.Cog):
             return
         # Editing a channel's permission overrides needs Manage Roles, not Manage Channels.
         require_on(ctx, channel, "manage_roles")
+
+        if self.already(channel, locking, temporary=bool(duration)):
+            await reply(ctx, f"Already {verb}ed", f"{channel.mention} is already {verb}ed.", "warning")
+            return
 
         if duration:
             seconds = parse_duration(duration)
@@ -103,8 +119,7 @@ class Channels(commands.Cog):
             await self.change_temporarily(channel, False if locking else True, seconds)
             await reply(
                 ctx, f"Channel {verb}ed temporarily",
-                f"**Channel:** {channel.mention}\n**Duration:** {format_duration(seconds)}\n"
-                "The previous permission setting will be restored automatically.",
+                f"{channel.mention} has been {verb}ed for {format_duration(seconds)}.",
                 "success",
             )
             return
@@ -112,9 +127,7 @@ class Channels(commands.Cog):
         self.cancel_timer(channel.id)
         self.original_permissions.pop(channel.id, None)
         await self.set_send_permission(channel, allowed, f"Channel {verb}ed by {ctx.author}")
-        outcome = ("@everyone can no longer send messages." if locking
-                   else "The @everyone send-message restriction has been removed.")
-        await announce(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed. {outcome}")
+        await announce(ctx, f"Channel {verb}ed", f"{channel.mention} has been {verb}ed.")
 
     # ---- Commands
 
@@ -140,6 +153,10 @@ class Channels(commands.Cog):
         # Pinned messages are usually important, so a bulk delete leaves them.
         deleted = await ctx.channel.purge(limit=amount + own_message,
                                           check=lambda message: not message.pinned)
+        if len(deleted) <= own_message:
+            await reply(ctx, "Nothing to delete", "There are no unpinned messages to delete here.",
+                        "warning", delete_after=6)
+            return
         await announce(
             ctx, "Messages cleared",
             f"Successfully deleted **{max(0, len(deleted) - own_message)} message(s)** from {ctx.channel.mention}.", delete_after=6)
@@ -182,9 +199,17 @@ class Channels(commands.Cog):
             await reply(ctx, "Slowmode status",
                         f"**Channel:** {channel.mention}\n**Current slowmode:** {current}")
         elif action == "reset" and duration is None:
+            if not channel.slowmode_delay:
+                await reply(ctx, "Already disabled",
+                            f"Slowmode is already disabled in {channel.mention}.", "warning")
+                return
             await channel.edit(slowmode_delay=0)
             await announce(ctx, "Slowmode disabled", f"Slowmode has been disabled in {channel.mention}.")
         elif action == "set" and seconds and seconds <= MAX_SLOWMODE:
+            if channel.slowmode_delay == seconds:
+                await reply(ctx, "Already set", f"Slowmode in {channel.mention} is already "
+                            f"{format_duration(seconds)}.", "warning")
+                return
             await channel.edit(slowmode_delay=seconds)
             await announce(ctx, "Slowmode updated",
                         f"**Channel:** {channel.mention}\n**New slowmode:** {format_duration(seconds)}")

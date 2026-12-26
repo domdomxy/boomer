@@ -33,7 +33,7 @@ If YouTube stops working, update with `pip install -U "yt-dlp[default]"` and res
 
 ## XP and ranking system
 
-The XP system is enabled by default in each server. A member can earn XP once every **60 seconds** per server:
+The XP system is enabled by default in each server. Every message that counts earns XP immediately:
 
 - **12 to 18 XP** at random for a message that counts.
 - **Up to 10 bonus XP** for longer messages (1 for every different word).
@@ -81,6 +81,25 @@ The total XP required to reach each level increases as members progress: `20 × 
 ### Rank and leaderboard images
 
 The `rank` and `leaderboard` commands send generated PNG image cards instead of embeds. The leaderboard still shows 10 members per page. Its navigation buttons are plain-text **Previous** and **Next** buttons without emojis. Pillow is installed automatically when you run `pip install -r requirements.txt`.
+
+## Restoring roles
+
+`!restore @member` gives a member the roles they had before they left or were kicked or banned. They must be back in the server first (unban them if needed). It needs the **Manage Roles** permission.
+
+Boomer saves roles when it starts, whenever they change and when a member leaves, so it can only restore members it has seen with those roles since this feature was added. Deleted roles, roles managed by integrations, the Muted role and roles ranked too high are skipped.
+
+## Time zones
+
+- `!tz set Tunis` - save your city and time zone. `Paris, France` and `Africa/Tunis` work too.
+- `!tz` or `!tz @member` - show the location, time zone and local time.
+- `!tz list` - show everyone who has set one.
+- `!tz remove` - delete yours.
+
+City lookup uses the free [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api) (non-commercial use). Entries are saved per server in `timezones.db`.
+
+## Snipe
+
+`!snipe` shows the last message deleted in the channel, for up to 10 minutes. `!snipe list` pages through the last 25 with Back / Next buttons, and `!snipe clear` (Manage Messages) forgets them. Deleted messages are kept in memory only. Bot messages, bulk deletes such as `!clear`, and messages sent before the bot started are not captured.
 
 ## Slash commands
 

@@ -134,7 +134,7 @@ class LevelStore:
     # ---- Role rewards
 
     def add_reward(self, guild_id, level, role_id):
-        self._write(
+        return self._write(
             "INSERT OR IGNORE INTO level_rewards (guild_id, level, role_id) VALUES (?, ?, ?)",
             guild_id, level, role_id,
         )

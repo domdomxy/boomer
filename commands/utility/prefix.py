@@ -34,13 +34,13 @@ class Prefix(commands.Cog):
         elif new_prefix.startswith(("<", "/")) or "`" in new_prefix:
             await reply(ctx, "Invalid prefix",
                         "A prefix can't start with `/` or `<`, or contain a backtick.", "warning")
+        elif new_prefix == current:
+            await reply(ctx, "Already set", f"The prefix is already `{current}`.", "warning")
         else:
             self.bot.prefixes.set(ctx.guild, new_prefix)
             await reply(
                 ctx, "Prefix updated",
-                "The server prefix has been changed successfully.\n\n"
-                f"**Previous prefix:** `{current}`\n**New prefix:** `{new_prefix}`\n\n"
-                f"Try `{new_prefix}help` to see the commands.",
+                f"Prefix changed from `{current}` to `{new_prefix}`.",
                 "success",
             )
 

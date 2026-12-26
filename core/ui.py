@@ -31,5 +31,14 @@ def make_embed(ctx, title, description, kind="info"):
 
 
 async def reply(ctx, title, description, kind="info", **send_options):
-    """Send a branded embed as the answer to a command."""
+    """Answer a command: short notices as plain text, anything longer as a branded embed.
+
+    The title only shows on embeds, so a short description must make sense without it.
+    """
+    if kind != "brand" and description.count("\n") <= 1:
+        # Plain text could ping the people and roles it mentions, or preview links.
+        send_options.setdefault("allowed_mentions", discord.AllowedMentions.none())
+        send_options.setdefault("suppress_embeds", True)
+        await ctx.send(description, **send_options)
+        return
     await ctx.send(embed=make_embed(ctx, title, description, kind), **send_options)
