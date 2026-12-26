@@ -98,9 +98,13 @@ Members must agree to the rules (**I agree** button) before using any economy co
 - Cooldowns and rewards are at the top of `commands/economy/kitchen.py`. `COOK_WAIT` is set to 10 seconds for testing.
 - `!slots 100`, `!blackjack 100` - casino games, up to 5,000 per bet.
 - `!hunt` - aim with the arrow buttons and shoot. `!armory` lists weapons and trophies, `!arm bow` buys or equips one.
+- `!profile [@member]` - level, noodles, gear and trophies.
+- Bought weapons wear out (bow 10 hunts, shotgun 15, rifle 20). Change `DURABILITY` in `commands/economy/games.py`.
+- Cooldown notices delete themselves when the cooldown ends.
+- `!roulette 100 red` - red, black, even, odd pay x2; a single number pays x36.
+- `!trade @member deer 500 2` - offer weapons or trophies for noodles; the buyer presses Accept.
+- After a cooldown notice, repeats of that command are ignored until the cooldown ends.
 - `!economyrules` - read the rules.
-- `!roleshop`, `!roleshop buy @role` - spend noodles on roles.
-- `!roleshop add 5000 @role`, `!roleshop remove @role` - administrators only. Roles with staff permissions can't be sold.
 
 ## Command limit
 

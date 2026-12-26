@@ -38,11 +38,7 @@ class EconomyTests(unittest.TestCase):
         bonuses = [self.wallets.cook(1, 3, 100000 + 60 * i)["goal"] for i in range(7)]
         self.assertEqual(bonuses, [0, 0, 0, 0, 300, 0, 0])
 
-    def test_shop_and_place(self):
-        self.wallets.add_shop_role(1, 5, 50)
-        self.wallets.add_shop_role(1, 5, 70)
-        self.assertEqual(self.wallets.shop_roles(1), [(5, 70)])
-        self.assertTrue(self.wallets.remove_shop_role(1, 5))
+    def test_place(self):
         self.assertIsNone(self.wallets.place(1, 2))
         self.wallets.pay(1, 2, -10)
         self.wallets.pay(1, 3, -20)

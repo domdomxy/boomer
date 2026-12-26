@@ -5,22 +5,24 @@ from .kitchen import MAX_BET
 
 HUNT_WAIT = 60
 COLUMNS, ROWS = 5, 3
-HUNT_TURNS = 12
+HUNT_TURNS = 16
 
 # name: (price, shots, hit chance, reaches neighbouring squares)
 WEAPONS = {
-    "slingshot": (0, 2, 0.60, False),
-    "bow": (1500, 3, 0.80, False),
-    "shotgun": (5000, 2, 0.75, True),
-    "rifle": (12000, 4, 0.95, False),
+    "slingshot": (0, 3, 0.70, False),
+    "bow": (1500, 3, 0.85, False),
+    "shotgun": (5000, 3, 0.90, True),
+    "rifle": (12000, 4, 1.00, False),
 }
+# How many hunts a bought weapon lasts. The free slingshot never breaks.
+DURABILITY = {"bow": 10, "shotgun": 15, "rifle": 20}
 # name: (how often it appears, pay, chance it moves after your turn)
 ANIMALS = {
-    "rabbit": (40, 60, 0.45),
-    "duck": (30, 80, 0.55),
-    "deer": (18, 200, 0.35),
-    "boar": (10, 300, 0.30),
-    "golden stag": (2, 1200, 0.65),
+    "rabbit": (40, 60, 0.20),
+    "duck": (30, 80, 0.25),
+    "deer": (18, 200, 0.15),
+    "boar": (10, 300, 0.12),
+    "golden stag": (2, 1200, 0.35),
 }
 
 
@@ -86,6 +88,19 @@ def spin(rng=random):
     reels = [rng.choice(list(SLOTS)) for _ in range(3)]
     kinds = len(set(reels))
     return reels, SLOTS[reels[0]] if kinds == 1 else 1 if kinds == 2 else 0
+
+
+RED = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
+
+
+def roulette(pick, rng=random):
+    """(number, colour, total paid back per noodle). pick: red, black, even, odd or 0-36."""
+    number = rng.randrange(37)
+    colour = "green" if number == 0 else "red" if number in RED else "black"
+    if pick.isdigit():
+        return number, colour, 36 if int(pick) == number else 0
+    parity = None if number == 0 else "even" if number % 2 == 0 else "odd"
+    return number, colour, 2 if pick in (colour, parity) else 0
 
 
 CARDS = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")

@@ -6,9 +6,10 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core.ui import reply
+from core.ui import make_embed, reply
 
 from ..catalog import meta
+from ..levels.progression import calculate_level, progress_for
 from . import kitchen
 from .games import HUNT_WAIT
 from .kitchen import coins
@@ -16,32 +17,7 @@ from .base import EconomyCog
 from .rules import RULES_VERSION, rules_embed
 
 
-# Powers that must never be for sale.
-UNSAFE_PERMISSIONS = discord.Permissions(
-    administrator=True, manage_guild=True, manage_roles=True, manage_channels=True,
-    manage_messages=True, manage_webhooks=True, manage_nicknames=True, manage_expressions=True,
-    manage_threads=True, manage_events=True, kick_members=True, ban_members=True,
-    moderate_members=True, mention_everyone=True, view_audit_log=True, move_members=True,
-    mute_members=True, deafen_members=True)
-
-
-def role_problem(role):
-    """Why a role can't be sold, or None."""
-    if role.is_default() or role.managed:
-        return "That role can't be handed out."
-    if role.permissions.value & UNSAFE_PERMISSIONS.value:
-        return "Roles with staff permissions can't be sold."
-    me = role.guild.me
-    if not me.guild_permissions.manage_roles or role >= me.top_role:
-        return "I need **Manage Roles** and a role above that one."
-    return None
-
-
 class Economy(EconomyCog):
-    def __init__(self, bot):
-        super().__init__(bot)
-        self.buying = set()  # (guild, member) with a role purchase in progress
-
     @commands.hybrid_command(name="economyrules", aliases=["erules"], **meta("economyrules"))
     @commands.guild_only()
     async def economyrules(self, ctx):
@@ -49,14 +25,6 @@ class Economy(EconomyCog):
             await ctx.send(embed=rules_embed(ctx.bot, ctx.guild))
         else:
             await self.ask_to_agree(ctx)
-
-    async def attempt(self, ctx, action, *args):
-        """Run a wallet action; a refusal is answered here and returns None."""
-        try:
-            return action(ctx.guild.id, *args)
-        except EconomyError as error:
-            await reply(ctx, "Noodles", str(error), "warning")
-            return None
 
     @commands.hybrid_command(name="daily", **meta("daily"))
     @commands.guild_only()
@@ -101,6 +69,34 @@ class Economy(EconomyCog):
                     f"**Daily streak:** {wallet['streak']}\n"
                     f"**Recipes:** {len(wallet['dishes'])}/{len(kitchen.DISHES)}\n"
                     f"**Upgrades:** {upgrades}", "brand")
+
+    @commands.hybrid_command(name="profile", aliases=["me"], **meta("profile"))
+    @commands.guild_only()
+    @app_commands.describe(member="Whose profile (yours if empty)")
+    async def profile(self, ctx, member: discord.Member = None):
+        member = member or ctx.author
+        wallet = self.wallets.wallet(ctx.guild.id, member.id)
+        place = self.wallets.place(ctx.guild.id, member.id)
+        embed = make_embed(ctx, f"{member.display_name}'s profile", None, "brand")
+        embed.set_thumbnail(url=member.display_avatar.url)
+
+        levels = self.bot.get_cog("Levels")
+        if levels:
+            xp = levels.store.total_xp(ctx.guild.id, member.id)
+            level = calculate_level(xp)
+            current, needed = progress_for(xp, level)
+            embed.add_field(name="Level", value=f"**{level}** ({current:,}/{needed:,} XP)")
+        embed.add_field(name="Balance", value=coins(wallet["balance"]))
+        embed.add_field(name="Rich rank", value=f"#{place}" if place else "Unranked")
+        embed.add_field(name="Daily streak", value=f"{wallet['streak']} day(s)")
+        embed.add_field(name="Recipes", value=f"{len(wallet['dishes'])}/{len(kitchen.DISHES)}")
+        left = wallet["uses"].get(wallet["weapon"])
+        embed.add_field(name="Weapon", value=wallet["weapon"].title() + (f" ({left} hunts left)" if left else ""))
+        upgrades = ", ".join(f"{kitchen.UPGRADES[key][0]} {level}" for key, level in wallet["upgrades"].items())
+        embed.add_field(name="Upgrades", value=upgrades or "None yet", inline=False)
+        trophies = ", ".join(f"{name} {count}" for name, count in wallet["trophies"].items())
+        embed.add_field(name="Trophies", value=trophies or "None yet", inline=False)
+        await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="recipes", aliases=["book"], **meta("recipes"))
     @commands.guild_only()
@@ -219,68 +215,6 @@ class Economy(EconomyCog):
     @commands.is_owner()
     async def take(self, ctx, member: discord.Member, amount: int):
         await self.change_balance(ctx, member, amount, -1)
-
-    @commands.hybrid_group(name="roleshop", invoke_without_command=True, **meta("roleshop"))
-    @commands.guild_only()
-    async def roleshop(self, ctx):
-        lines = [f"<@&{role}>: {coins(price)}" for role, price in self.wallets.shop_roles(ctx.guild.id)
-                 if ctx.guild.get_role(role)]
-        if lines:
-            lines.append(f"\nBuy with `{self.bot.prefixes.get(ctx.guild)}roleshop buy @role`.")
-        await reply(ctx, "Role shop", "\n".join(lines) or "No roles are for sale yet.", "brand")
-
-    @roleshop.command(name="add", **meta("roleshop add"))
-    @commands.guild_only()
-    @commands.has_permissions(administrator=True)
-    async def roleshop_add(self, ctx, price: int, role: discord.Role):
-        problem = role_problem(role)
-        if not 1 <= price <= 1_000_000_000:
-            problem = "Pick a price between 1 and 1,000,000,000."
-        if problem:
-            await reply(ctx, "Role shop", problem, "warning")
-            return
-        self.wallets.add_shop_role(ctx.guild.id, role.id, price)
-        await reply(ctx, "Role shop", f"{role.mention} is now on sale for {coins(price)}.", "success")
-
-    @roleshop.command(name="remove", **meta("roleshop remove"))
-    @commands.guild_only()
-    @commands.has_permissions(administrator=True)
-    async def roleshop_remove(self, ctx, role: discord.Role):
-        if self.wallets.remove_shop_role(ctx.guild.id, role.id):
-            await reply(ctx, "Role shop", f"{role.mention} is no longer for sale.", "success")
-        else:
-            await reply(ctx, "Role shop", "That role isn't in the shop.", "warning")
-
-    @roleshop.command(name="buy", **meta("roleshop buy"))
-    @commands.guild_only()
-    async def roleshop_buy(self, ctx, *, role: discord.Role):
-        price = dict(self.wallets.shop_roles(ctx.guild.id)).get(role.id)
-        key = (ctx.guild.id, ctx.author.id)
-        if price is None:
-            problem = "That role isn't in the shop."
-        elif role in ctx.author.roles:
-            problem = "You already have that role."
-        elif key in self.buying:
-            problem = "Your last purchase is still going through."
-        else:
-            problem = role_problem(role)  # its permissions may have changed since it was listed
-        if problem:
-            await reply(ctx, "Role shop", problem, "warning")
-            return
-        self.buying.add(key)
-        try:
-            balance = await self.attempt(ctx, self.wallets.pay, ctx.author.id, price)
-            if balance is None:
-                return
-            try:
-                await ctx.author.add_roles(role, reason="Bought in the role shop")
-            except discord.HTTPException:
-                self.wallets.pay(ctx.guild.id, ctx.author.id, -price)
-                await reply(ctx, "Role shop", "I couldn't give you the role, so you weren't charged.", "error")
-                return
-            await reply(ctx, "Role shop", f"You bought {role.mention}. You have {coins(balance)} left.", "success")
-        finally:
-            self.buying.discard(key)
 
 
 async def setup(bot):

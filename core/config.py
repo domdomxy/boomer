@@ -24,6 +24,7 @@ EXTENSIONS = (
     "commands.economy.casino",
     "commands.economy.economy",
     "commands.economy.hunting",
+    "commands.economy.trading",
     "commands.general.general",
     "commands.general.help",
     "commands.general.welcome",

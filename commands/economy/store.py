@@ -9,8 +9,16 @@ from core.config import ECONOMY_DATABASE
 from . import games, kitchen
 
 
+# Names typed in the trade command, mapped to the stored trophy names.
+ANIMAL_ITEMS = {"rabbit": "rabbit", "duck": "duck", "deer": "deer", "boar": "boar", "stag": "golden stag"}
+
+
 class EconomyError(Exception):
-    """A refused action, with the text to show."""
+    """A refused action, with the text to show. until: when a cooldown ends."""
+
+    def __init__(self, message, until=None):
+        super().__init__(message)
+        self.until = until
 
 
 class Wallets:
@@ -21,14 +29,12 @@ class Wallets:
                        "balance INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (guild_id, user_id))")
             db.execute("CREATE TABLE IF NOT EXISTS agreements (guild_id INTEGER, user_id INTEGER, "
                        "version INTEGER NOT NULL, PRIMARY KEY (guild_id, user_id))")
-            db.execute("CREATE TABLE IF NOT EXISTS shop_roles (guild_id INTEGER, role_id INTEGER, "
-                       "price INTEGER NOT NULL, PRIMARY KEY (guild_id, role_id))")
 
     def _read(self, db, guild_id, user_id):
         row = db.execute("SELECT balance, data FROM wallets WHERE guild_id = ? AND user_id = ?",
                          (guild_id, user_id)).fetchone()
         wallet = {"balance": 0, "daily_at": 0, "streak": 0, "cooked_at": 0, "delivered_at": 0, "goal_day": 0, "goal_count": 0, "weapon": "slingshot",
-                  "weapons": ["slingshot"], "trophies": {}, "hunted_at": 0, "dishes": [], "upgrades": {}}
+                  "weapons": ["slingshot"], "trophies": {}, "hunted_at": 0, "uses": {}, "dishes": [], "upgrades": {}}
         if row:
             wallet.update(json.loads(row[1]), balance=row[0])
         return wallet
@@ -55,7 +61,7 @@ class Wallets:
         def action(db, wallet):
             ready = wallet["daily_at"] + kitchen.DAILY_WAIT
             if now < ready:
-                raise EconomyError(f"Your daily bowl is ready <t:{int(ready) + 1}:R>.")
+                raise EconomyError(f"Your daily bowl is ready <t:{int(ready) + 1}:R>.", until=ready)
             wallet["streak"], reward = kitchen.daily_reward(wallet["daily_at"], wallet["streak"], now)
             wallet["daily_at"] = now
             wallet["balance"] += reward
@@ -66,7 +72,7 @@ class Wallets:
         def action(db, wallet):
             ready = wallet["cooked_at"] + kitchen.cook_wait(wallet["upgrades"])
             if now < ready:
-                raise EconomyError(f"Your stove is still hot. Cook again <t:{int(ready) + 1}:R>.")
+                raise EconomyError(f"Your stove is still hot. Cook again <t:{int(ready) + 1}:R>.", until=ready)
             dish, rarity, pay = kitchen.cook(wallet["upgrades"])
             new = dish not in wallet["dishes"]
             bonus = 0
@@ -90,7 +96,7 @@ class Wallets:
         def action(db, wallet):
             ready = wallet["delivered_at"] + kitchen.DELIVER_WAIT
             if now < ready:
-                raise EconomyError(f"Your scooter needs a rest. Deliver again <t:{int(ready) + 1}:R>.")
+                raise EconomyError(f"Your scooter needs a rest. Deliver again <t:{int(ready) + 1}:R>.", until=ready)
             pay = rng.randint(*kitchen.DELIVER_PAY)
             wallet["delivered_at"] = now
             wallet["balance"] += pay
@@ -117,6 +123,8 @@ class Wallets:
             wallet["balance"] -= price
             if weapon not in wallet["weapons"]:
                 wallet["weapons"].append(weapon)
+                if weapon in games.DURABILITY:
+                    wallet["uses"][weapon] = games.DURABILITY[weapon]
             wallet["weapon"] = weapon
             return price
         return self._change(guild_id, user_id, action)
@@ -125,9 +133,19 @@ class Wallets:
         def action(db, wallet):
             ready = wallet["hunted_at"] + games.HUNT_WAIT
             if now < ready:
-                raise EconomyError(f"The woods are quiet. Hunt again <t:{int(ready) + 1}:R>.")
+                raise EconomyError(f"The woods are quiet. Hunt again <t:{int(ready) + 1}:R>.", until=ready)
             wallet["hunted_at"] = now
-            return wallet["weapon"]
+            weapon = wallet["weapon"]
+            if weapon not in games.DURABILITY:
+                return weapon, None
+            left = wallet["uses"].get(weapon, games.DURABILITY[weapon]) - 1
+            if left > 0:
+                wallet["uses"][weapon] = left
+            else:  # worn out: this is its last hunt
+                wallet["uses"].pop(weapon, None)
+                wallet["weapons"].remove(weapon)
+                wallet["weapon"] = "slingshot"
+            return weapon, left
         return self._change(guild_id, user_id, action)
 
     def trophy(self, guild_id, user_id, animal, pay):
@@ -135,6 +153,48 @@ class Wallets:
             wallet["trophies"][animal] = wallet["trophies"].get(animal, 0) + 1
             wallet["balance"] += pay
         self._change(guild_id, user_id, action)
+
+    def _trade_problem(self, seller, buyer, item, amount):
+        if item in games.DURABILITY:
+            if amount != 1 or item not in seller["weapons"]:
+                return f"The seller has one {item} to sell at most."
+            if item in buyer["weapons"]:
+                return f"The buyer already owns a {item}."
+        elif seller["trophies"].get(ANIMAL_ITEMS[item], 0) < amount:
+            return f"The seller doesn't have {amount} {item}."
+        return None
+
+    def check_trade(self, guild_id, seller_id, buyer_id, item, amount):
+        problem = self._trade_problem(self.wallet(guild_id, seller_id), self.wallet(guild_id, buyer_id),
+                                      item, amount)
+        if problem:
+            raise EconomyError(problem)
+
+    def trade(self, guild_id, seller_id, buyer_id, item, price, amount=1):
+        """Swap the item for the price, all at once or not at all."""
+        def action(db, seller):
+            buyer = self._read(db, guild_id, buyer_id)
+            problem = self._trade_problem(seller, buyer, item, amount)
+            if problem:
+                raise EconomyError(problem)
+            if buyer["balance"] < price:
+                raise EconomyError(f"You need {kitchen.coins(price - buyer['balance'])} more for that.")
+            buyer["balance"] -= price
+            seller["balance"] += price
+            if item in games.DURABILITY:
+                seller["weapons"].remove(item)
+                buyer["weapons"].append(item)
+                buyer["uses"][item] = seller["uses"].pop(item, games.DURABILITY[item])
+                if seller["weapon"] == item:
+                    seller["weapon"] = "slingshot"
+            else:
+                animal = ANIMAL_ITEMS[item]
+                seller["trophies"][animal] -= amount
+                if not seller["trophies"][animal]:
+                    del seller["trophies"][animal]
+                buyer["trophies"][animal] = buyer["trophies"].get(animal, 0) + amount
+            self._write(db, guild_id, buyer_id, buyer)
+        self._change(guild_id, seller_id, action)
 
     def adjust(self, guild_id, user_id, amount):
         """Owner gift (or removal, when negative). Never goes below zero."""
@@ -187,20 +247,6 @@ class Wallets:
             return None
         return self._run("SELECT COUNT(*) + 1 FROM wallets WHERE guild_id = ? AND balance > ?",
                          guild_id, balance)[0][0]
-
-    def shop_roles(self, guild_id):
-        """(role ID, price), cheapest first."""
-        return self._run("SELECT role_id, price FROM shop_roles WHERE guild_id = ? ORDER BY price",
-                         guild_id)
-
-    def add_shop_role(self, guild_id, role_id, price):
-        self._run("INSERT OR REPLACE INTO shop_roles VALUES (?, ?, ?)", guild_id, role_id, price)
-
-    def remove_shop_role(self, guild_id, role_id):
-        if role_id not in dict(self.shop_roles(guild_id)):
-            return False
-        self._run("DELETE FROM shop_roles WHERE guild_id = ? AND role_id = ?", guild_id, role_id)
-        return True
 
     def pay(self, guild_id, user_id, amount):
         """Take coins, or give them back with a negative amount."""

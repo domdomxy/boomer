@@ -1,4 +1,4 @@
-"""Slots and blackjack. (Coin flip lives with the main economy commands.)"""
+"""Slots, blackjack and roulette. (Coin flip lives with the main economy commands.)"""
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -7,7 +7,7 @@ from core.ui import make_embed, reply
 
 from ..catalog import meta
 from .base import EconomyCog
-from .games import SLOTS, Blackjack, check_bet, spin, total
+from .games import SLOTS, Blackjack, check_bet, roulette, spin, total
 from .kitchen import MAX_BET, coins
 
 
@@ -113,6 +113,24 @@ class Casino(EconomyCog):
             await ctx.send(embed=view.page())
         else:
             view.message = await ctx.send(embed=view.page(), view=view)
+
+
+    @commands.hybrid_command(name="roulette", **meta("roulette"))
+    @commands.guild_only()
+    @app_commands.describe(bet="How many noodles to bet", pick="red, black, even, odd or a number from 0 to 36")
+    async def roulette(self, ctx, bet: int, pick: str):
+        pick = pick.lower()
+        if pick not in ("red", "black", "even", "odd", *map(str, range(37))):
+            await reply(ctx, "Roulette", "Pick red, black, even, odd or a number from 0 to 36.", "warning")
+            return
+        if not await self.take_bet(ctx, bet):
+            return
+        number, colour, multiplier = roulette(pick)
+        balance = self.wallets.adjust(ctx.guild.id, ctx.author.id, bet * multiplier)
+        dot = {"red": "🔴", "black": "⚫", "green": "🟢"}[colour]
+        outcome = "You win!" if multiplier else "You lose."
+        await reply(ctx, "Roulette", f"## {dot} {number}\n{outcome} You bet on **{pick}**.\n"
+                                     f"Returned {coins(bet * multiplier)}, balance {coins(balance)}.", "brand")
 
 
 async def setup(bot):

@@ -10,7 +10,7 @@ from core.ui import make_embed, reply
 
 from ..catalog import meta
 from .base import EconomyCog
-from .games import ANIMALS, WEAPONS, Hunt
+from .games import ANIMALS, DURABILITY, WEAPONS, Hunt
 from .hunt_art import render
 from .kitchen import coins
 
@@ -18,14 +18,18 @@ Weapon = Literal["slingshot", "bow", "shotgun", "rifle"]
 
 
 class HuntView(discord.ui.View):
-    def __init__(self, cog, ctx, hunt):
+    def __init__(self, cog, ctx, hunt, left=None):
         super().__init__(timeout=90)
-        self.cog, self.ctx, self.hunt = cog, ctx, hunt
+        self.cog, self.ctx, self.hunt, self.left = cog, ctx, hunt, left
         self.message = None
 
     def page(self):
         hunt = self.hunt
         lines = [hunt.note, f"**Weapon:** {hunt.weapon}  |  **Shots:** {hunt.shots}  |  **Turns:** {hunt.turns}"]
+        if self.left == 0:
+            lines.append(f"Your {hunt.weapon} is worn out: this is its last hunt.")
+        elif self.left is not None:
+            lines.append(f"Your {hunt.weapon} has {self.left} hunt(s) left after this one.")
         if hunt.state == "hit":
             lines.append(f"You earned {coins(hunt.pay)}.")
         embed = make_embed(self.ctx, "The hunt", "\n".join(lines), "brand")
@@ -104,12 +108,13 @@ class Hunting(EconomyCog):
         if key in self.hunting:
             await reply(ctx, "Hunt", "Finish your current hunt first.", "warning")
             return
-        weapon = await self.attempt(ctx, self.wallets.start_hunt, ctx.author.id, time.time())
-        if weapon is None:
+        result = await self.attempt(ctx, self.wallets.start_hunt, ctx.author.id, time.time())
+        if result is None:
             return
+        weapon, left = result
         self.hunting.add(key)
         try:
-            view = HuntView(self, ctx, Hunt(weapon))
+            view = HuntView(self, ctx, Hunt(weapon), left)
             embed, file = view.page()
             view.message = await ctx.send(embed=embed, file=file, view=view)
         except Exception:
@@ -125,6 +130,12 @@ class Hunting(EconomyCog):
             status = ("equipped" if name == wallet["weapon"] else
                       "owned" if name in wallet["weapons"] else coins(price))
             reach = ", also reaches the next square" if spread else ""
+            if name not in DURABILITY:
+                reach += ", never breaks"
+            elif name in wallet["weapons"]:
+                reach += f", {wallet['uses'].get(name, DURABILITY[name])} hunts left"
+            else:
+                reach += f", lasts {DURABILITY[name]} hunts"
             lines.append(f"**{name.title()}**: {shots} shots, {accuracy:.0%} accurate{reach} ({status})")
         trophies = ", ".join(f"{n} {wallet['trophies'][n]}" for n in ANIMALS if n in wallet["trophies"])
         lines.append(f"\n**Your trophies:** {trophies or 'none yet'}")

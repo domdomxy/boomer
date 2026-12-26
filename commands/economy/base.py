@@ -1,6 +1,9 @@
 """What every economy cog shares: wallets and the rules gate."""
+import time
+
 from discord.ext import commands
 
+from core.quiet import Quiet, ignore
 from core.ui import reply
 
 from .rules import RULES_VERSION, AgreeView, rules_embed
@@ -18,6 +21,7 @@ class EconomyCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.wallets = Wallets()
+        self.quiet = Quiet()
 
     def cog_check(self, ctx):
         if ctx.guild is None or ctx.command.name in OPEN_COMMANDS:
@@ -40,5 +44,13 @@ class EconomyCog(commands.Cog):
         try:
             return action(ctx.guild.id, *args)
         except EconomyError as error:
-            await reply(ctx, "Noodles", str(error), "warning")
+            options = {}
+            if error.until:  # a cooldown notice goes away once the cooldown is over
+                wait = max(1, error.until - time.time())
+                key = (ctx.guild.id, ctx.author.id, ctx.command.qualified_name)
+                if self.quiet.already_told(key, wait):
+                    await ignore(ctx)
+                    return None
+                options["delete_after"] = wait
+            await reply(ctx, "Noodles", str(error), "warning", **options)
             return None

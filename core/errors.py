@@ -3,6 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from .quiet import Quiet, ignore
 from .ui import bot_name, reply
 
 
@@ -101,12 +102,23 @@ def _describe(ctx, error):
 class ErrorHandler(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.quiet = Quiet()
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx, error):
         answer = _describe(ctx, _unwrap(error))
         if answer:
-            await reply(ctx, *answer)
+            # "Wait N seconds" notices are removed once the wait is over.
+            wait = getattr(_unwrap(error), "retry_after", None)
+            options = {}
+            if wait:
+                # The spam limit covers every command; other cooldowns are per command.
+                name = None if type(_unwrap(error)).__name__ == "SlowDown" else ctx.command.qualified_name
+                if self.quiet.already_told((ctx.author.id, ctx.guild and ctx.guild.id, name), wait):
+                    await ignore(ctx)
+                    return
+                options["delete_after"] = max(1, wait)
+            await reply(ctx, *answer, **options)
 
 
 async def setup(bot):
