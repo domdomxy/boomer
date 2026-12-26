@@ -39,6 +39,21 @@ SORTS = {  # key: (label, sort key, newest or largest first)
 }
 
 
+def joined_within(guild, days):
+    joined = guild.me.joined_at
+    return joined is not None and (discord.utils.utcnow() - joined).days < days
+
+
+FILTERS = {  # key: (label, keeps a server)
+    "all": ("All servers", lambda guild: True),
+    "small": ("Small (under 50 members)", lambda guild: (guild.member_count or 0) < 50),
+    "medium": ("Medium (50 to 499 members)", lambda guild: 50 <= (guild.member_count or 0) < 500),
+    "large": ("Large (500+ members)", lambda guild: (guild.member_count or 0) >= 500),
+    "week": ("Joined in the last 7 days", lambda guild: joined_within(guild, 7)),
+    "month": ("Joined in the last 30 days", lambda guild: joined_within(guild, 30)),
+}
+
+
 def when(moment, style="d"):
     return discord.utils.format_dt(moment, style) if moment else "unknown"
 
@@ -64,6 +79,7 @@ class ServersView(discord.ui.View):
         self.owner_id = owner_id
         self.search = search
         self.sort = "members"
+        self.filter = "all"
         self.page = 0
         self.selected = None  # server shown on the details screen
         self.action = None  # "leave" or "blacklist" while waiting for confirmation
@@ -73,8 +89,9 @@ class ServersView(discord.ui.View):
     def matching_guilds(self):
         _, key, reverse = SORTS[self.sort]
         text = self.search.casefold()
-        found = [guild for guild in self.bot.guilds
-                 if not text or text in guild.name.casefold() or text == str(guild.id)]
+        keep = FILTERS[self.filter][1]
+        found = [guild for guild in self.bot.guilds if keep(guild)
+                 and (not text or text in guild.name.casefold() or text == str(guild.id))]
         return sorted(found, key=key, reverse=reverse)
 
     def page_count(self, guilds):
@@ -119,11 +136,14 @@ class ServersView(discord.ui.View):
         self.add_menu("Sort by", [
             discord.SelectOption(label=label, value=key, default=key == self.sort)
             for key, (label, _, _) in SORTS.items()], self.choose_sort, 1)
-        self.add_button("Previous", plain, self.previous_page, self.page == 0, row=2)
-        self.add_button("Next", plain, self.next_page, self.page == last_page, row=2)
-        self.add_button("Search", discord.ButtonStyle.primary, self.open_search, row=2)
+        self.add_menu("Filter", [
+            discord.SelectOption(label=label, value=key, default=key == self.filter)
+            for key, (label, _) in FILTERS.items()], self.choose_filter, 2)
+        self.add_button("Previous", plain, self.previous_page, self.page == 0, row=3)
+        self.add_button("Next", plain, self.next_page, self.page == last_page, row=3)
+        self.add_button("Search", discord.ButtonStyle.primary, self.open_search, row=3)
         if self.search:
-            self.add_button("Clear search", plain, self.clear_search, row=2)
+            self.add_button("Clear search", plain, self.clear_search, row=3)
 
     # ---- Screens
 
@@ -145,6 +165,8 @@ class ServersView(discord.ui.View):
         start = self.page * PAGE_SIZE
         total = sum(guild.member_count or 0 for guild in guilds)
         header = f"{len(guilds)} server(s), {total:,} members"
+        if self.filter != "all":
+            header += f" • {FILTERS[self.filter][0]}"
         if self.search:
             header += f" matching `{self.search.replace('`', '')}`"
         lines = [
@@ -195,6 +217,10 @@ class ServersView(discord.ui.View):
 
     async def choose_sort(self, interaction):
         self.sort, self.page = interaction.data["values"][0], 0
+        await self.update(interaction)
+
+    async def choose_filter(self, interaction):
+        self.filter, self.page = interaction.data["values"][0], 0
         await self.update(interaction)
 
     async def open_search(self, interaction):

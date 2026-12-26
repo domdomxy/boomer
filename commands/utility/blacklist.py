@@ -8,7 +8,7 @@ from discord.ext import commands
 from core.ui import reply
 
 from ..catalog import meta
-from .blacklist_notice import notify_server, notify_user
+from .blacklist_notice import notify_server, notify_unblocked, notify_user
 from .blacklist_view import BlacklistView
 
 
@@ -106,10 +106,17 @@ class Blacklisting(commands.Cog):
     @commands.is_owner()
     @app_commands.describe(target="User or server ID")
     async def unblock(self, ctx, target: str):
-        if self.bot.blacklist.remove(parse_id(target)):
-            await reply(ctx, "Blacklist", "Removed from the blacklist.", "success")
-        else:
+        target_id = parse_id(target)
+        kind, _ = self.bot.blacklist.entries.get(target_id, (None, ""))
+        if not self.bot.blacklist.remove(target_id):
             await reply(ctx, "Blacklist", "That ID isn't blacklisted.", "warning")
+            return
+        answer = "Removed from the blacklist."
+        if kind == "user":  # the bot has left blacklisted servers, so it can't post there
+            await ctx.defer(ephemeral=True)
+            if not await notify_unblocked(self.bot, target_id):
+                answer += " I couldn't DM them."
+        await reply(ctx, "Blacklist", answer, "success")
 
 
 async def setup(bot):

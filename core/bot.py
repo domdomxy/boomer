@@ -8,6 +8,7 @@ from discord.ext import commands, tasks
 from .blacklist import Blacklist, BoomerTree
 from .config import EXTENSIONS
 from .prefixes import PrefixStore
+from .visibility import is_private
 
 ACTIVITIES = (
     discord.Game(name="over your server"),
@@ -19,10 +20,17 @@ ACTIVITIES = (
 
 class BoomerContext(commands.Context):
     async def send(self, *args, **kwargs):
-        # Slash command replies are private; prefix command replies stay public.
+        # core.visibility decides which slash replies are private; prefix replies are always public.
         if self.interaction is not None:
-            kwargs.setdefault("ephemeral", True)
+            kwargs.setdefault("ephemeral", is_private(self.command))
         return await super().send(*args, **kwargs)
+
+    async def defer(self, *, ephemeral=False):
+        # A deferred reply keeps this visibility, so it follows the same rule as send.
+        # Discord allows one acknowledgement, so a command and its helpers may both ask for it.
+        if self.interaction is not None and self.interaction.response.is_done():
+            return
+        await super().defer(ephemeral=is_private(self.command))
 
 
 class Boomer(commands.Bot):

@@ -3,6 +3,8 @@ import discord
 
 from core.ui import build_embed
 
+from .footer import FOOTER_HINT_LIMIT, apply_footer, footer_default, read_footer
+
 DEFAULTS = {
     "title": "Support tickets",
     "description": "Press the button to open a private channel with the staff.",
@@ -23,6 +25,16 @@ def check_look(color, image):
     return color, image, problem
 
 
+def read_look(typed):
+    """(color, image, problem) from one field holding a color, an image link or both."""
+    words = typed.split()
+    links = [word for word in words if word.lower().startswith("http")]
+    colors = [word for word in words if word not in links]
+    if len(links) > 1 or len(colors) > 1:
+        return "", "", "Give at most one color and one image link."
+    return check_look("".join(colors), "".join(links))
+
+
 def panel_embed(bot, guild, store):
     values = {**DEFAULTS, **store.panel_values(guild.id)}
     embed = build_embed(bot, guild, values["title"], values["description"], "brand")
@@ -30,6 +42,7 @@ def panel_embed(bot, guild, store):
         embed.color = discord.Color(int(values["color"], 16))
     if values["image"]:
         embed.set_image(url=values["image"])
+    apply_footer(embed, values, lambda text: text.replace("{server}", guild.name))
     embed.timestamp = None  # the panel stays up, so a posting time means nothing
     return embed
 
@@ -47,6 +60,9 @@ async def refresh_panel(service, guild):
     try:
         await channel.get_partial_message(location[1]).edit(
             embed=panel_embed(service.bot, guild, service.store), view=service.make_panel(guild.id))
+    except discord.NotFound:  # deleted while the bot was offline
+        service.store.save_panel_location(guild.id, None, None)
+        return False
     except discord.HTTPException as error:
         print(f"Could not update the ticket panel in {channel.id}: {error}")
         return False
@@ -70,20 +86,24 @@ class PanelForm(discord.ui.Modal, title="Edit the ticket panel"):
         self.body = discord.ui.TextInput(label="Message", default=values["description"],
                                          style=discord.TextStyle.paragraph, max_length=2000)
         self.button = discord.ui.TextInput(label="Button text", default=values["button"], max_length=80)
-        self.color = discord.ui.TextInput(label="Color, e.g. #5865F2 (optional)", required=False,
-                                          default=values["color"] and f"#{values['color']}", max_length=7)
-        self.image = discord.ui.TextInput(label="Image link (optional)", required=False,
-                                          default=values["image"], max_length=500)
-        for item in (self.heading, self.body, self.button, self.color, self.image):
+        color = values["color"] and f"#{values['color']}"
+        self.footer = discord.ui.TextInput(label="Footer | icon link (or none)", required=False,
+                                           default=footer_default(values), max_length=FOOTER_HINT_LIMIT)
+        self.look = discord.ui.TextInput(label="Color and/or image link (optional)", required=False,
+                                         default=f"{color} {values['image']}".strip(),
+                                         placeholder="#5865F2 https://...", max_length=520)
+        for item in (self.heading, self.body, self.button, self.footer, self.look):
             self.add_item(item)
 
     async def on_submit(self, interaction):
-        color, image, problem = check_look(self.color.value, self.image.value)
+        color, image, problem = read_look(self.look.value)
+        footer, footer_problem = read_footer(self.footer.value)
+        problem = problem or footer_problem
         if problem:
             await interaction.response.send_message(f"{problem} Nothing was saved.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         self.service.store.save_panel_values(interaction.guild.id, {
             "title": self.heading.value, "description": self.body.value,
-            "button": self.button.value, "color": color, "image": image})
+            "button": self.button.value, "color": color, "image": image, **footer})
         await saved_message(self.service, interaction)

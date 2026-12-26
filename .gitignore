@@ -8,6 +8,8 @@ levels.db-shm
 levels.db-wal
 # Boomer moderation database
 moderation.db
+# Tags and triggers
+tags.db
 # Member time zones
 timezones.db
 # Text-to-speech settings

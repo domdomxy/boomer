@@ -43,6 +43,8 @@ async def reply(ctx, title, description, kind="info", **send_options):
 
     The title only shows on embeds, so a short description must make sense without it.
     """
+    if kind in ("warning", "error"):  # nobody else needs to see a mistake
+        send_options.setdefault("ephemeral", True)
     if kind != "brand" and description.count("\n") <= 1:
         # Plain text could ping the people and roles it mentions, or preview links.
         send_options.setdefault("allowed_mentions", discord.AllowedMentions.none())

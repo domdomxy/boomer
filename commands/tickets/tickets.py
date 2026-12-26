@@ -39,6 +39,20 @@ class Tickets(commands.Cog):
         if answer:
             await reply(ctx, "Tickets", answer, "success")
 
+    def forget_panel(self, guild_id, message_ids):
+        """Stop tracking the panel once its message is deleted."""
+        location = guild_id and self.store.panel_location(guild_id)
+        if location and location[1] in message_ids:
+            self.store.save_panel_location(guild_id, None, None)
+
+    @commands.Cog.listener()
+    async def on_raw_message_delete(self, payload):
+        self.forget_panel(payload.guild_id, {payload.message_id})
+
+    @commands.Cog.listener()
+    async def on_raw_bulk_message_delete(self, payload):
+        self.forget_panel(payload.guild_id, payload.message_ids)
+
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
         self.store.remove(channel.id)

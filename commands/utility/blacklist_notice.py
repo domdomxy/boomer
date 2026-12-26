@@ -1,4 +1,4 @@
-"""Tell a server or user that they were blacklisted, and where to appeal."""
+"""Tell a server or user about the blacklist: added (with where to appeal) or removed."""
 import discord
 
 from core.config import SUPPORT_INVITE
@@ -28,16 +28,28 @@ async def notify_server(bot, guild):
         print(f"Could not send the blacklist notice in {guild.id}: {error}")
 
 
+async def send_dm(bot, user_id, embed):
+    """Returns False if Discord wouldn't deliver it."""
+    try:
+        user = bot.get_user(user_id) or await bot.fetch_user(user_id)
+        await user.send(embed=embed)
+    except discord.HTTPException as error:
+        print(f"Could not DM user {user_id} about the blacklist: {error}")
+        return False
+    return True
+
+
+async def notify_unblocked(bot, user_id):
+    embed = build_embed(
+        bot, None, "Removed from the blacklist",
+        f"You can use {bot_name(bot)} again.", "success")
+    return await send_dm(bot, user_id, embed)
+
+
 async def notify_user(bot, user_id):
     """DM the user. Returns False if Discord wouldn't deliver it."""
     reason = bot.blacklist.entries.get(user_id, ("user", ""))[1]
     embed = build_embed(
         bot, None, "You have been blacklisted",
         f"You can no longer use {bot_name(bot)}.\n\n{reason_line(reason)}{APPEAL}", "error")
-    try:
-        user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-        await user.send(embed=embed)
-    except discord.HTTPException as error:
-        print(f"Could not DM the blacklisted user {user_id}: {error}")
-        return False
-    return True
+    return await send_dm(bot, user_id, embed)

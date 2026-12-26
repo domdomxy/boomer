@@ -101,6 +101,31 @@ City lookup uses the free [Open-Meteo geocoding API](https://open-meteo.com/en/d
 
 `!snipe` shows the last message deleted in the channel, for up to 10 minutes. `!snipe list` pages through the last 25 with Back / Next buttons, and `!snipe clear` (Manage Messages) forgets them. Deleted messages are kept in memory only. Bot messages, bulk deletes such as `!clear`, and messages sent before the bot started are not captured.
 
+## Tags and triggers
+
+Tags are saved messages. Anyone can send one with `!tag <name>`; managing them needs **Manage Messages**.
+
+- `!tag create rules Be kind.` or `!tag embed rules Server rules | Be kind.`
+- `!tag edit`, `!tag delete`, `!tag list`
+- `!tag set <name> <option> <value>` customizes the embed. Options: `title`, `color`, `author`, `authoricon`, `footer`, `footericon`, `image`, `thumbnail`, `url` (the title's link). Use `none` to remove one. Triggers that send the tag use the same look.
+
+Ticket footers are a field in the **Edit panel** and **Edit ticket message** forms, written as `Text | icon link`. Leave it empty for the default footer, or type `none` to hide it.
+
+`!tag edit <name>` with no text opens the same kind of editor for a tag. `!tag embed <name>` with no text creates a new embed tag there.
+
+Triggers need **Manage Server**. Put phrases of more than one word in quotes.
+
+- `!trigger reply "good morning" Morning!`
+- `!trigger tag "the rules" rules`
+- `!trigger react "good job" 🎉`
+- `!trigger` lists them and `!trigger delete good job` removes one.
+
+Phrases match whole words and ignore capitals. A message gets at most one reply and three reactions, and replies are limited to one every 5 seconds per channel.
+
+## Temporary bans
+
+`!softban @member 7d Spamming` (or `!tempban`) bans someone and unbans them when the time is up, up to 365 days. It needs **Ban Members**. Running it again changes the duration, `!ban` makes it permanent and `!unban` ends it early. The bot must be running to lift a ban; if it was off, it does so when it next starts.
+
 ## Slash commands
 
 Every command works both as a prefix command and as a slash command. Invite the bot with the `bot` and `applications.commands` OAuth2 scopes. Slash commands are synced at startup; global updates can take some time to appear. Slash command replies are private, prefix command replies are normal channel messages.

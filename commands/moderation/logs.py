@@ -10,7 +10,7 @@ from core.ui import build_embed, reply
 
 from ..catalog import meta
 
-KINDS = ("ban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",
+KINDS = ("ban", "softban", "unban", "kick", "timeout", "untimeout", "mute", "unmute",
          "role", "restore", "clear", "lock", "unlock", "cooldown")
 Kind = Literal[("all",) + KINDS]
 

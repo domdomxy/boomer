@@ -8,6 +8,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS log_channels (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS log_disabled (guild_id INTEGER, kind TEXT, PRIMARY KEY (guild_id, kind));
 CREATE TABLE IF NOT EXISTS mutes (guild_id INTEGER, user_id INTEGER, until REAL, PRIMARY KEY (guild_id, user_id));
+CREATE TABLE IF NOT EXISTS temp_bans (guild_id INTEGER, user_id INTEGER, until REAL, reason TEXT,
+    PRIMARY KEY (guild_id, user_id));
 CREATE TABLE IF NOT EXISTS member_roles (guild_id INTEGER, user_id INTEGER, joined_at REAL, role_ids TEXT,
     PRIMARY KEY (guild_id, user_id, joined_at));
 """
@@ -60,6 +62,23 @@ class ModStore:
 
     def expired_mutes(self, now):
         return self._run("SELECT guild_id, user_id FROM mutes WHERE until <= ?", now)
+
+    # ---- Temporary bans (reason is the audit log reason, to recognise the ban later)
+
+    def add_temp_ban(self, guild_id, user_id, until, reason):
+        self._run("INSERT OR REPLACE INTO temp_bans VALUES (?, ?, ?, ?)", guild_id, user_id, until, reason)
+
+    def temp_ban(self, guild_id, user_id):
+        """(until, reason), or None."""
+        rows = self._run("SELECT until, reason FROM temp_bans WHERE guild_id = ? AND user_id = ?",
+                         guild_id, user_id)
+        return rows[0] if rows else None
+
+    def remove_temp_ban(self, guild_id, user_id):
+        self._run("DELETE FROM temp_bans WHERE guild_id = ? AND user_id = ?", guild_id, user_id)
+
+    def expired_temp_bans(self, now):
+        return self._run("SELECT guild_id, user_id, reason FROM temp_bans WHERE until <= ?", now)
 
     # ---- Saved roles, one row per stay in the server so rejoining never overwrites the old ones
 

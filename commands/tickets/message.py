@@ -5,6 +5,7 @@ import discord
 
 from core.ui import build_embed
 
+from .footer import FOOTER_HINT_LIMIT, apply_footer, footer_default, read_footer
 from .panel import check_look
 
 DEFAULTS = {
@@ -34,6 +35,8 @@ def ticket_embed(bot, guild, store, member, number, subject, details=""):
         embed.color = discord.Color(int(values["color"], 16))
     if values["image"]:
         embed.set_image(url=values["image"])
+    # Footers can't show mentions, so {user} is the member's name.
+    apply_footer(embed, values, lambda text: fill(text, user=member.display_name))
     return embed
 
 
@@ -54,16 +57,20 @@ class TicketMessageForm(discord.ui.Modal, title="Edit the ticket message"):
                                           default=values["color"] and f"#{values['color']}", max_length=7)
         self.image = discord.ui.TextInput(label="Image link (optional)", required=False,
                                           default=values["image"], max_length=500)
-        for item in (self.heading, self.body, self.color, self.image):
+        self.footer = discord.ui.TextInput(label="Footer | icon link (or none)", required=False,
+                                           default=footer_default(values), max_length=FOOTER_HINT_LIMIT)
+        for item in (self.heading, self.body, self.color, self.image, self.footer):
             self.add_item(item)
 
     async def on_submit(self, interaction):
         color, image, problem = check_look(self.color.value, self.image.value)
+        footer, footer_problem = read_footer(self.footer.value)
+        problem = problem or footer_problem
         if problem:
             await interaction.response.send_message(f"{problem} Nothing was saved.", ephemeral=True)
             return
         self.service.store.save_message_values(interaction.guild.id, {
-            "title": self.heading.value, "description": self.body.value, "color": color, "image": image})
+            "title": self.heading.value, "description": self.body.value, "color": color, "image": image, **footer})
         await interaction.response.send_message(
             "Saved. New tickets will look like this.", ephemeral=True,
             embed=preview_embed(self.service.bot, interaction.guild, self.service.store, interaction.user))

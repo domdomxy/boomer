@@ -11,6 +11,7 @@ ROOMS_DATABASE = ROOT / "voice_rooms.db"
 TICKETS_DATABASE = ROOT / "tickets.db"
 BLACKLIST_DATABASE = ROOT / "blacklist.db"
 SUPPORT_INVITE = "https://discord.gg/S5FfT9NPe5"  # shown in info and blacklist notices
+TAGS_DATABASE = ROOT / "tags.db"
 DEFAULT_PREFIX = "!"
 
 EXTENSIONS = (
@@ -30,8 +31,10 @@ EXTENSIONS = (
     "commands.utility.prefix",
     "commands.utility.servers",
     "commands.utility.snipe",
+    "commands.utility.tags",
     "commands.utility.timezone",
     "commands.utility.translate",
+    "commands.utility.triggers",
     "commands.voice.rooms",
     "commands.voice.tts",
 )
